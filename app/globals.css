@@ -4,7 +4,29 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@keyframes club-rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes club-menu {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes club-roll {
+  from { opacity: 0; transform: translateY(55%) rotateX(-45deg); }
+}
+@keyframes club-check {
+  from { opacity: 0; transform: scale(.6); }
+  70% { transform: scale(1.12); }
+}
+
 @theme inline {
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-rust: var(--rust);
+  --color-rule: var(--rule);
+  --color-panel: var(--panel, #ede7d6);
+  --color-halo: var(--halo, #dce0cb);
+  --color-highlight: var(--highlight, #f2cb87);
+  --shadow-book: 2px 2px #dacfb4, 4px 4px #f9efd9, 5px 5px #a29881, 9px 14px 22px #37221330;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-montserrat);
@@ -322,4 +344,38 @@
 }
 .theme-newyear .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #d4af37 !important;
+}
+
+/* Public book club palettes */
+.club {
+  --ink: #173c32;
+  --paper: #faf6eb;
+  --rust: #a53e25;
+  --rule: #d7cfb9;
+}
+.club.theme-christmas {
+  --ink: #133e2e;
+  --rust: #a51d30;
+  --halo: #bedaca;
+}
+.club.theme-newyear {
+  --ink: #171d39;
+  --rust: #885710;
+  --halo: #efd098;
+}
+.club.theme-eid {
+  --ink: #054839;
+  --rust: #855617;
+  --halo: #a7d7c6;
+}
+.club.theme-valentine {
+  --ink: #632039;
+  --rust: #ae234f;
+  --halo: #f6bfd2;
+}
+.club:is(.theme-newyear,.theme-christmas,.theme-eid,.theme-valentine) {
+  --paper: var(--color-warm-sand);
+  --rule: color-mix(in srgb, var(--ink) 24%, var(--paper));
+  --panel: color-mix(in srgb, var(--halo) 46%, var(--paper));
+  --highlight: color-mix(in srgb, var(--halo) 70%, white);
 }
