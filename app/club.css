@@ -1,0 +1,22 @@
+html:has(main.club) {
+  scroll-padding-top: 93px;
+}
+
+@media (max-width: 800px) {
+  html:has(main.club) {
+    scroll-padding-top: 69px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(main.club) {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .club * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
