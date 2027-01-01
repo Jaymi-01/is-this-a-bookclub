@@ -24,7 +24,6 @@ import {
   WhatsappLogo,
   Envelope,
   SignOut,
-  LockKey,
   CircleNotch,
   Download,
   House,
@@ -36,6 +35,7 @@ import {
   CaretRight,
   Sparkle,
 } from "@phosphor-icons/react";
+import { AdminLogin } from "./AdminLogin";
 import Link from "next/link";
 import {
   collection,
@@ -693,83 +693,22 @@ export default function AdminPage() {
 
   if (isAuthLoading)
     return (
-      <div className="min-h-screen bg-parchment flex items-center justify-center font-serif font-bold text-2xl">
-        Loading ITABC Admin...
-      </div>
+      <main className="club grid min-h-dvh place-items-center bg-paper text-ink">
+        <p role="status" className="flex items-center gap-3 font-serif">
+          <CircleNotch aria-hidden className="motion-safe:animate-spin" size={22} />
+          Loading admin access…
+        </p>
+      </main>
     );
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-warm-sand flex items-center justify-center p-6">
-        <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="w-full max-w-md bg-parchment p-10 rounded-[2.5rem] border-4 border-rich-charcoal shadow-[12px_12px_0px_#1A1A1A]"
-        >
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-vibrant-lilac rounded-2xl border-4 border-rich-charcoal flex items-center justify-center mx-auto mb-4">
-              <LockKey size={32} weight="fill" className="text-white" />
-            </div>
-            <h1 className="text-3xl font-serif font-black text-rich-charcoal">
-              Admin Access
-            </h1>
-            <p className="text-rich-charcoal/60 mt-2">ITABC Dashboard</p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-6">
-            <input
-              type="text"
-              className="hidden"
-              value={honeypot}
-              onChange={(e) => setHoneypot(e.target.value)}
-              tabIndex={-1}
-              autoComplete="off"
-            />
-            <div className="space-y-2">
-              <label className="text-xs font-black uppercase tracking-widest text-rich-charcoal/40">
-                Email
-              </label>
-              <input
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                className="w-full p-4 border-4 border-rich-charcoal rounded-xl bg-white focus:ring-4 focus:ring-vibrant-lilac outline-none"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs font-black uppercase tracking-widest text-rich-charcoal/40">
-                Password
-              </label>
-              <input
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                className="w-full p-4 border-4 border-rich-charcoal rounded-xl bg-white focus:ring-4 focus:ring-vibrant-lilac outline-none"
-                style={{ WebkitTextSecurity: "disc" } as React.CSSProperties}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full py-5 bg-vibrant-lilac text-white font-black text-xl rounded-xl border-4 border-rich-charcoal shadow-[6px_6px_0px_#1A1A1A] hover:shadow-[10px_10px_0px_#1A1A1A] transition-all flex items-center justify-center gap-3 disabled:opacity-50"
-            >
-              {isLoggingIn ? (
-                <CircleNotch className="animate-spin" size={24} weight="bold" />
-              ) : (
-                "Login to ITABC"
-              )}
-            </button>
-          </form>
-          <Link
-            href="/"
-            className="block text-center mt-8 font-bold text-rich-charcoal/40 hover:text-rich-charcoal"
-          >
-            ← Back to Main Site
-          </Link>
-        </motion.div>
-      </div>
+      <AdminLogin
+        onSubmit={handleLogin}
+        busy={isLoggingIn}
+        honeypot={honeypot}
+        onHoneypotChange={setHoneypot}
+      />
     );
   }
 
