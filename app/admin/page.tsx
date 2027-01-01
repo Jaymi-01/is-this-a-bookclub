@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { greetings } from "@/lib/seasons";
 import { useBookStore } from "@/lib/store";
 import { auth, db } from "@/lib/firebase";
 import { Book } from "@/lib/data";
@@ -103,7 +104,6 @@ export default function AdminPage() {
     activeTheme,
     setActiveTheme,
     festiveGreeting,
-    setFestiveGreeting,
     activeBooksCount,
     setActiveBooksCount,
     gameModeEnabled,
@@ -449,8 +449,7 @@ export default function AdminPage() {
     e.preventDefault();
     setLoadingAction("festive");
     try {
-      await setActiveTheme(localActiveTheme);
-      await setFestiveGreeting(localFestiveGreeting);
+      await setActiveTheme(localActiveTheme, localFestiveGreeting);
       toast.success("Theme settings saved!");
       logActivity(
         "UPDATE_THEME",
@@ -1542,40 +1541,25 @@ export default function AdminPage() {
                       onChange={(e) => {
                         const nextTheme = e.target.value;
                         setLocalActiveTheme(nextTheme);
-                        // Auto-fill default holiday greetings
-                        if (nextTheme === "christmas") {
-                          setLocalFestiveGreeting(
-                            "Merry Christmas & Happy New Year from ITABC! 🎄✨",
-                          );
-                        } else if (nextTheme === "eid") {
-                          setLocalFestiveGreeting(
-                            "Eid Mubarak to all our Muslim Bookworms! 🌙✨",
-                          );
-                        } else if (nextTheme === "valentine") {
-                          setLocalFestiveGreeting(
-                            "Happy Valentine's Day! Curl up with a good love story today 💖📚",
-                          );
-                        } else if (nextTheme === "newyear") {
-                          setLocalFestiveGreeting(
-                            "Happy New Year! Wishing you 365 days of new pages 🎆🥂",
-                          );
-                        } else {
-                          setLocalFestiveGreeting("");
-                        }
+                        setLocalFestiveGreeting(greetings[nextTheme] ?? "");
                       }}
                       className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm focus:ring-4 focus:ring-watermelon-pink outline-none"
                     >
-                      <option value="default">Default Style</option>
+                      <option value="auto">Automatic (Lagos time)</option>
+                      <option value="default">Default style all year</option>
                       <option value="christmas">Christmas Theme 🎄</option>
                       <option value="eid">Eid Theme 🌙</option>
                       <option value="valentine">
-                        Valentine`&lsquo;`s Day Theme 💖
+                        Valentine&apos;s Day Theme 💖
                       </option>
                       <option value="newyear">
                         New Year Celebration Theme 🎆
                       </option>
                     </select>
                   </div>
+                  {localActiveTheme === "auto" ? (
+                    <p className="text-sm">Christmas runs Dec 1–30, New Year Dec 31–Jan 7 and Valentine’s Feb 8–14. Eid dates follow the Umm al-Qura calendar and may differ locally. Select a theme to override the schedule.</p>
+                  ) : localActiveTheme !== "default" && (
                   <div className="space-y-1">
                     <label className="text-[10px] font-black uppercase text-rich-charcoal/40">
                       Greeting Banner Text (Optional)
@@ -1587,6 +1571,7 @@ export default function AdminPage() {
                       placeholder="Custom greeting banner message..."
                     />
                   </div>
+                  )}
                   <button
                     type="submit"
                     disabled={!!loadingAction}
@@ -1628,10 +1613,12 @@ export default function AdminPage() {
                   onSubmit={handleUpdateTimer}
                   className="space-y-4 border-t-4 border-dashed border-rich-charcoal/10 pt-8"
                 >
-                  <div className="flex items-center gap-2 mb-2 font-serif font-bold">
-                    <Calendar size={18} /> Timer
-                  </div>
+                  <label htmlFor="meeting-date" className="flex items-center gap-2 mb-2 font-serif font-bold">
+                    <Calendar size={18} /> Next discussion (Lagos time, WAT)
+                  </label>
+                  <p className="text-sm">Leave blank for the last Saturday of each month at 2 PM WAT.</p>
                   <input
+                    id="meeting-date"
                     type="datetime-local"
                     value={customMeetingDate}
                     onChange={(e) => setCustomMeetingDate(e.target.value)}
