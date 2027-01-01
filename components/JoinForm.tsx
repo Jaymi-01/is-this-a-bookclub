@@ -1,4 +1,5 @@
 "use client";
+import { SectionHeading } from "@/components/ReadingMotion";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -7,6 +8,7 @@ import {
   Envelope,
   BookOpen,
   PaperPlaneRight,
+  CheckCircle,
   WhatsappLogo,
   CircleNotch,
   CalendarBlank,
@@ -29,6 +31,11 @@ const GENRE_LABELS: Record<string, string> = {
   "sci-fi": "Sci-Fi/Fantasy",
   "non-fiction": "Non-Fiction",
 };
+
+const fieldClass =
+  "w-full rounded-md border border-[#908d78] bg-white p-4 font-medium transition-[border-color,box-shadow] duration-200 focus:border-ink focus:ring-4 focus:ring-ink/15 aria-invalid:border-rust data-[invalid=true]:border-rust";
+const labelClass =
+  "flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-rich-charcoal [&_svg]:text-rust";
 
 export function JoinForm() {
   const [formData, setFormData] = useState({
@@ -135,9 +142,15 @@ export function JoinForm() {
 
       setSubmitStatus({
         type: "success",
-        message: "Welcome to the club! We'll be in touch soon. 📚",
+        message: "Welcome to the club! We'll be in touch soon.",
       });
-      setFormData({ name: "", email: "", whatsapp: "", favoriteGenre: "", age: "" });
+      setFormData({
+        name: "",
+        email: "",
+        whatsapp: "",
+        favoriteGenre: "",
+        age: "",
+      });
       setLastSubmitted(now);
     } catch (error) {
       console.error("Error adding document: ", error);
@@ -151,22 +164,20 @@ export function JoinForm() {
   };
 
   return (
-    <section className="py-24 md:py-32 bg-warm-sand flex flex-col items-center justify-center min-h-screen px-6 md:px-12 overflow-hidden">
-      <motion.div
-        initial={{ opacity: 0, y: 30 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        className="w-full max-w-3xl bg-parchment p-8 md:p-16 rounded-[2rem] md:rounded-[2.5rem] border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A] md:shadow-[16px_16px_0px_#1A1A1A] mx-auto"
-      >
+    <section
+      id="join"
+      className="py-[86px] max-[801px]:py-12 bg-[var(--panel,#efe9d9)] px-[6%]"
+    >
+      <div className="m-auto max-w-[720px]">
         <div className="text-center mb-10 md:mb-12">
-          <div className="inline-flex items-center gap-2 px-4 py-1 bg-forest-green text-parchment font-black text-[10px] uppercase rounded-lg mb-4">
-            New Members
-          </div>
-          <h2 className="text-4xl sm:text-5xl md:text-6xl font-serif font-black text-rich-charcoal tracking-tighter">
-            Join The <br className="md:hidden" /> Club.
-          </h2>
-          <p className="text-rich-charcoal/50 mt-4 text-lg md:text-xl font-medium max-w-md mx-auto">
-            Become part of a community that reads between the lines.
+          <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.17em] text-rust before:h-px before:w-9 before:bg-current justify-center after:h-px after:w-9 after:bg-current">
+            Membership
+          </p>
+          <SectionHeading className="font-serif font-normal tracking-[-0.055em] leading-[1.14] text-[clamp(36px,4vw,56px)] mt-[18px]">
+            Join the <i>club.</i>
+          </SectionHeading>
+          <p className="mx-auto my-[18px] max-w-[470px] text-[17px] leading-[1.8] text-[#44554d] max-[801px]:text-[16px]">
+            Tell us a little about yourself.
           </p>
         </div>
 
@@ -190,11 +201,8 @@ export function JoinForm() {
           </div>
 
           <div className="space-y-3 md:col-span-2">
-            <label
-              htmlFor="name"
-              className="text-xs font-black uppercase tracking-[0.2em] text-rich-charcoal flex items-center gap-2"
-            >
-              <User weight="bold" className="text-vibrant-lilac" /> Full Name
+            <label htmlFor="name" className={labelClass}>
+              <User weight="bold" /> Full Name
             </label>
             <input
               id="name"
@@ -216,7 +224,8 @@ export function JoinForm() {
                   setErrors((prev) => ({ ...prev, name: "" }));
                 }
               }}
-              className={`w-full p-4 bg-white border-4 ${errors.name ? "border-watermelon-pink" : "border-rich-charcoal"} rounded-2xl focus:ring-4 focus:ring-vibrant-lilac outline-none transition-all font-bold`}
+              aria-invalid={!!errors.name}
+              className={fieldClass}
               placeholder="Jane Doe"
             />
             {errors.name && (
@@ -227,11 +236,8 @@ export function JoinForm() {
           </div>
 
           <div className="space-y-3">
-            <label
-              htmlFor="email"
-              className="text-xs font-black uppercase tracking-[0.2em] text-rich-charcoal flex items-center gap-2"
-            >
-              <Envelope weight="bold" className="text-watermelon-pink" /> Email
+            <label htmlFor="email" className={labelClass}>
+              <Envelope weight="bold" /> Email
             </label>
             <input
               id="email"
@@ -256,7 +262,8 @@ export function JoinForm() {
                   }));
                 }
               }}
-              className={`w-full p-4 bg-white border-4 ${errors.email ? "border-watermelon-pink" : "border-rich-charcoal"} rounded-2xl focus:ring-4 focus:ring-vibrant-lilac outline-none transition-all font-bold`}
+              aria-invalid={!!errors.email}
+              className={fieldClass}
               placeholder="jane@itabc.club"
             />
             {errors.email && (
@@ -267,11 +274,8 @@ export function JoinForm() {
           </div>
 
           <div className="space-y-3">
-            <label
-              htmlFor="whatsapp"
-              className="text-xs font-black uppercase tracking-[0.2em] text-rich-charcoal flex items-center gap-2"
-            >
-              <WhatsappLogo weight="bold" className="text-green-600" /> WhatsApp
+            <label htmlFor="whatsapp" className={labelClass}>
+              <WhatsappLogo weight="bold" /> WhatsApp
             </label>
             <input
               id="whatsapp"
@@ -292,7 +296,8 @@ export function JoinForm() {
                   }));
                 }
               }}
-              className={`w-full p-4 bg-white border-4 ${errors.whatsapp ? "border-watermelon-pink" : "border-rich-charcoal"} rounded-2xl focus:ring-4 focus:ring-vibrant-lilac outline-none transition-all font-bold`}
+              aria-invalid={!!errors.whatsapp}
+              className={fieldClass}
               placeholder="e.g. 080 1234 5678"
             />
             {errors.whatsapp && (
@@ -303,13 +308,10 @@ export function JoinForm() {
           </div>
 
           <div className="space-y-3">
-            <label
-              htmlFor="age"
-              className="text-xs font-black uppercase tracking-[0.2em] text-rich-charcoal flex items-center gap-2"
-            >
-              <CalendarBlank weight="bold" className="text-vibrant-lilac" /> Age
+            <label htmlFor="age" className={labelClass}>
+              <CalendarBlank weight="bold" /> Age
             </label>
-             <input
+            <input
               id="age"
               type="number"
               min="15"
@@ -334,7 +336,8 @@ export function JoinForm() {
                   }
                 }
               }}
-              className={`w-full p-4 bg-white border-4 ${errors.age ? "border-watermelon-pink" : "border-rich-charcoal"} rounded-2xl focus:ring-4 focus:ring-vibrant-lilac outline-none transition-all font-bold`}
+              aria-invalid={!!errors.age}
+              className={fieldClass}
               placeholder="e.g. 25"
             />
             {errors.age && (
@@ -345,30 +348,20 @@ export function JoinForm() {
           </div>
 
           <div className="space-y-3">
-            <label
-              htmlFor="genre"
-              className="text-xs font-black uppercase tracking-[0.2em] text-rich-charcoal flex items-center gap-2"
-            >
-              <BookOpen weight="bold" className="text-forest-green" /> Genre
+            <label htmlFor="genre" className={labelClass}>
+              <BookOpen weight="bold" /> Genre
             </label>
             <div className="relative">
               {/* Trigger Button */}
               <button
                 type="button"
+                id="genre"
+                aria-expanded={isOpen}
+                data-invalid={!!errors.favoriteGenre}
                 onClick={() => setIsOpen(!isOpen)}
-                className={`w-full p-4 bg-white border-4 ${
-                  errors.favoriteGenre
-                    ? "border-watermelon-pink"
-                    : "border-rich-charcoal"
-                } rounded-2xl focus:ring-4 focus:ring-vibrant-lilac outline-none transition-all font-bold flex items-center justify-between text-left text-rich-charcoal cursor-pointer`}
+                className={`${fieldClass} flex items-center justify-between text-left`}
               >
-                <span
-                  className={
-                    formData.favoriteGenre
-                      ? "text-rich-charcoal"
-                      : "text-rich-charcoal/30"
-                  }
-                >
+                <span className={formData.favoriteGenre ? "" : "opacity-60"}>
                   {formData.favoriteGenre
                     ? GENRE_LABELS[formData.favoriteGenre]
                     : "Select genre..."}
@@ -394,7 +387,7 @@ export function JoinForm() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -10, scale: 0.95 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute left-0 right-0 top-full mt-2 bg-white border-4 border-rich-charcoal rounded-2xl p-2 shadow-[4px_4px_0px_#1A1A1A] z-50 max-h-60 overflow-y-auto flex flex-col gap-1"
+                    className="rounded-lg border border-rule bg-paper p-[5px] shadow-[0_8px_24px_#0001] [scrollbar-color:var(--ink)_transparent] [scrollbar-width:thin] absolute inset-x-0 top-full mt-2 z-50 max-h-60 overflow-y-auto"
                   >
                     {GENRES.map((g) => (
                       <button
@@ -410,11 +403,8 @@ export function JoinForm() {
                             }));
                           }
                         }}
-                        className={`w-full text-left px-4 py-3 rounded-xl font-bold text-sm transition-colors cursor-pointer ${
-                          formData.favoriteGenre === g.value
-                            ? "bg-vibrant-lilac text-white"
-                            : "text-rich-charcoal hover:bg-rich-charcoal/5"
-                        }`}
+                        aria-pressed={formData.favoriteGenre === g.value}
+                        className="w-full rounded-md px-4 py-3 text-left text-sm font-medium focus-visible:outline-offset-[-3px]! aria-pressed:bg-ink aria-pressed:text-paper aria-[pressed=false]:hover:bg-panel"
                       >
                         {g.label}
                       </button>
@@ -435,7 +425,7 @@ export function JoinForm() {
             whileTap={{ scale: 0.98 }}
             disabled={isSubmitting}
             type="submit"
-            className="md:col-span-2 py-6 bg-forest-green text-parchment font-black text-2xl rounded-2xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A] hover:shadow-[12px_12px_0px_#1A1A1A] transition-all flex items-center justify-center gap-4 mt-4 disabled:opacity-50"
+            className="group md:col-span-2 mt-4 flex items-center justify-center gap-4 rounded-full border border-[#908d78] bg-ink px-[26px] py-4 text-[14px] font-semibold leading-[normal] text-paper transition-colors duration-200 hover:bg-rust disabled:opacity-50"
           >
             {isSubmitting ? (
               <span className="flex items-center gap-3">
@@ -444,24 +434,33 @@ export function JoinForm() {
               </span>
             ) : (
               <span className="flex items-center gap-3">
-                Request to Join <PaperPlaneRight weight="bold" />
+                Request to Join{" "}
+                <PaperPlaneRight
+                  className="motion-safe:transition-transform duration-200 group-hover:translate-x-1 group-focus-visible:translate-x-1"
+                  weight="bold"
+                />
               </span>
             )}
           </motion.button>
 
           {submitStatus.type && (
             <p
-              className={`md:col-span-2 text-center font-black text-lg mt-2 ${
-                submitStatus.type === "success"
-                  ? "text-forest-green"
-                  : "text-watermelon-pink"
-              }`}
+              role="status"
+              className={`md:col-span-2 flex items-center justify-center gap-2 text-center font-semibold ${submitStatus.type === "success" ? "text-ink" : "text-rust"}`}
             >
+              {submitStatus.type === "success" && (
+                <CheckCircle
+                  aria-hidden
+                  weight="fill"
+                  size={28}
+                  className="shrink-0 motion-safe:animate-[club-check_320ms_ease-out]"
+                />
+              )}{" "}
               {submitStatus.message}
             </p>
           )}
         </form>
-      </motion.div>
+      </div>
     </section>
   );
 }
