@@ -1,3 +1,4 @@
+import { greetings, themePreference } from "./seasons";
 import { create } from "zustand";
 import { db } from "./firebase";
 import { doc, onSnapshot, setDoc, arrayUnion } from "firebase/firestore";
@@ -40,8 +41,7 @@ interface BookStore {
   setActiveMembers: (count: number) => Promise<void>;
   setCommunityImage: (url: string) => Promise<void>;
   setSignatures: (names: string[]) => Promise<void>;
-  setActiveTheme: (theme: string) => Promise<void>;
-  setFestiveGreeting: (text: string) => Promise<void>;
+  setActiveTheme: (theme: string, greeting: string) => Promise<void>;
   setActiveBooksCount: (count: number) => Promise<void>;
   setGameModeEnabled: (enabled: boolean) => Promise<void>;
 }
@@ -70,8 +70,8 @@ export const useBookStore = create<BookStore>((set) => ({
   activeMembers: 0,
   communityImage: "https://placehold.co/1200x800?text=ITABC+Community+Photo",
   signatures: [],
-  activeTheme: "default",
-  festiveGreeting: "Merry Christmas & Happy New Year from ITABC! 🎄✨",
+  activeTheme: "auto",
+  festiveGreeting: "",
   activeBooksCount: 2,
   gameModeEnabled: false,
   loading: true,
@@ -82,6 +82,7 @@ export const useBookStore = create<BookStore>((set) => ({
       (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data();
+          const savedTheme = data.activeTheme || (data.festiveMode ? "christmas" : "default");
           set({
             currentBook: data.currentBook || DEFAULT_CURRENT,
             currentBook2: data.currentBook2 || DEFAULT_CURRENT_2,
@@ -94,11 +95,8 @@ export const useBookStore = create<BookStore>((set) => ({
               data.communityImage ||
               "https://placehold.co/1200x800?text=ITABC+Community+Photo",
             signatures: data.signatures || [],
-            activeTheme:
-              data.activeTheme || (data.festiveMode ? "christmas" : "default"),
-            festiveGreeting:
-              data.festiveGreeting ||
-              "Merry Christmas & Happy New Year from ITABC! 🎄✨",
+            activeTheme: themePreference(savedTheme, data.festiveGreeting, data.manualTheme),
+            festiveGreeting: data.festiveGreeting ?? greetings[savedTheme] ?? "",
             activeBooksCount: data.activeBooksCount ?? 2,
             gameModeEnabled: data.gameModeEnabled || false,
             loading: false,
@@ -198,18 +196,10 @@ export const useBookStore = create<BookStore>((set) => ({
     );
   },
 
-  setActiveTheme: async (theme) => {
+  setActiveTheme: async (theme, greeting) => {
     await setDoc(
       doc(db, "siteContent", "main"),
-      { activeTheme: theme },
-      { merge: true },
-    );
-  },
-
-  setFestiveGreeting: async (text) => {
-    await setDoc(
-      doc(db, "siteContent", "main"),
-      { festiveGreeting: text },
+      { activeTheme: theme, manualTheme: theme !== "auto", festiveGreeting: greeting },
       { merge: true },
     );
   },
