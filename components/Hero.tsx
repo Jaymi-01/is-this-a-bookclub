@@ -1,176 +1,95 @@
 "use client";
-
 import { useState } from "react";
-import { motion } from "motion/react";
+import { CalendarBlank } from "@phosphor-icons/react";
 import { useBookStore } from "@/lib/store";
 import { Countdown } from "./Countdown";
-import { BookBookmark } from "@phosphor-icons/react";
+import { Cover } from "./Cover";
 
 export function Hero() {
-  const { currentBook, currentBook2, badgeText, activeBooksCount } = useBookStore();
-  const [focusedBook, setFocusedBook] = useState<1 | 2>(1);
-
+  const { currentBook, currentBook2, activeBooksCount, badgeText } =
+    useBookStore();
+  const [index, select] = useState(0);
+  const books =
+    activeBooksCount === 2 ? [currentBook, currentBook2] : [currentBook];
+  const book = books[index] || currentBook;
   return (
-    <section className="min-h-screen flex flex-col items-center pt-32 pb-20 px-6 md:px-12 bg-warm-sand relative">
-      {/* Decorative Elements */}
-      <div className="absolute top-20 right-[-100px] w-96 h-96 bg-vibrant-lilac/10 rounded-full blur-3xl" />
-      <div className="absolute bottom-20 left-[-100px] w-96 h-96 bg-forest-green/10 rounded-full blur-3xl" />
-
-      <div className="flex flex-col md:flex-row items-center gap-10 md:gap-12 lg:gap-16 w-full max-w-7xl mx-auto z-10 mb-20">
-        <motion.div
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.8 }}
-          className="flex-1 text-center md:text-left space-y-6 md:space-y-8"
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-rich-charcoal text-parchment rounded-full border-2 border-rich-charcoal shadow-[4px_4px_0px_#8C52FF]">
-            <BookBookmark weight="fill" className="text-vibrant-lilac" />
-            <span className="text-[10px] md:text-xs font-black uppercase tracking-[0.2em]">
-              The Monthly Spotlight
-            </span>
-          </div>
-
-          <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-serif font-black text-rich-charcoal leading-[1.1] tracking-tighter">
-            Premium Nigerian <br className="hidden lg:block" />
-            <span className="text-forest-green underline decoration-watermelon-pink decoration-6 md:decoration-8 underline-offset-8 italic">
-              {" "}
-              Literature Club
-            </span>
-            .
-          </h1>
-
-          <p className="text-lg md:text-xl lg:text-2xl font-sans text-rich-charcoal/80 max-w-xl mx-auto md:mx-0 leading-relaxed font-medium">
-            Join Nigeria&apos;s most curated <strong>book community</strong>. We
-            celebrate African writers and modern classics through thoughtful
-            monthly discussions.
-            <br />
-            Our current read:{" "}
-            {activeBooksCount === 1 ? (
-              <>
-                <strong>{currentBook.title}</strong> by {currentBook.author}.
-              </>
-            ) : (
-              <>
-                <strong>{currentBook.title}</strong> by {currentBook.author} and{" "}
-                <strong>{currentBook2.title}</strong> by {currentBook2.author}.
-              </>
-            )}
+    <>
+      <section
+        id="reading"
+        className="mx-auto w-[min(88%,1160px)] grid grid-cols-[1.18fr_1fr] items-center gap-[4%] py-16 max-[921px]:grid-cols-[1.1fr_1fr] max-[801px]:grid-cols-1 max-[801px]:gap-[30px] max-[801px]:py-[34px] max-[801px]:text-center"
+      >
+        <div>
+          <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.17em] text-rust before:h-px before:w-9 before:bg-current max-[801px]:justify-center">
+            A Nigerian book club
           </p>
-        </motion.div>
-
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.2 }}
-          className="relative w-full max-w-[180px] sm:max-w-[220px] md:max-w-[260px] lg:max-w-[300px] aspect-[3/4.5] mt-12 md:mt-0 mx-auto md:mx-0 md:ml-auto md:mr-16 lg:mr-20 flex items-center justify-center"
-        >
-          {/* First Book */}
-          <div
-            onClick={() => activeBooksCount === 2 && setFocusedBook(1)}
-            className={
-              activeBooksCount === 1
-                ? "absolute inset-0 w-full h-full group/book1 transition-all duration-500 translate-x-0 rotate-0 hover:scale-105 hover:z-30 cursor-pointer"
-                : `absolute inset-0 w-full h-full group/book1 transition-all duration-500 -translate-x-4 sm:-translate-x-6 -rotate-6 hover:scale-105 hover:z-30 hover:-translate-x-2 sm:hover:-translate-x-3 hover:rotate-0 cursor-pointer ${
-                    focusedBook === 1 ? "z-20" : "z-10"
-                  }`
-            }
-          >
-            <div
-              className={`absolute inset-0 bg-rich-charcoal rounded-[1.5rem] md:rounded-[2.5rem] translate-x-2 translate-y-2 md:translate-x-4 md:translate-y-4 transition-opacity duration-500 ${
-                activeBooksCount === 1 || focusedBook === 1 ? "opacity-100" : "opacity-70 sm:opacity-100"
-              }`}
-            />
-            <div
-              className={`relative w-full h-full overflow-hidden rounded-[1.5rem] md:rounded-[2.5rem] border-4 border-rich-charcoal bg-parchment transition-opacity duration-500 ${
-                activeBooksCount === 1 || focusedBook === 1 ? "opacity-100" : "opacity-70 sm:opacity-100"
-              }`}
-            >
-              <img
-                src={currentBook.cover}
-                alt={`Monthly Book Selection 1: ${currentBook.title} by ${currentBook.author}`}
-                className="w-full h-full object-cover grayscale-[20%] group-hover/book1:grayscale-0 transition-all duration-500"
-              />
-            </div>
-
-            {/* Floating Sticker (When 1 book is active) */}
-            {activeBooksCount === 1 && (
-              <motion.div
-                animate={{ rotate: [-5, 5, -5], y: [-5, 5, -5] }}
-                transition={{ repeat: Infinity, duration: 4 }}
-                className="absolute -top-2 -right-3 md:-top-4 md:-right-6 w-12 h-12 md:w-18 md:h-18 bg-watermelon-pink rounded-full border-2 md:border-4 border-rich-charcoal flex items-center justify-center text-center p-0.5 md:p-1.5 shadow-xl z-30 pointer-events-none"
-              >
-                <span className="font-serif font-black text-rich-charcoal text-[6px] md:text-[9px] leading-tight uppercase">
-                  {badgeText.split(" ").map((word, i) => (
-                    <span key={i}>
-                      {word}
-                      <br />
-                    </span>
+          <h1 className="font-serif font-normal tracking-[-0.055em] leading-[1.14] my-[26px] text-[clamp(44px,5.35vw,74px)] max-[801px]:my-5 max-[801px]:text-[clamp(34px,8.7vw,56px)]">
+            Good books.
+            <br />
+            <i>Better company.</i>
+          </h1>
+          <p className="mt-[22px] max-w-[470px] text-[17px] leading-[1.8] text-[#44554d] max-[801px]:mx-auto max-[801px]:mt-5 max-[801px]:text-[15px] max-[801px]:leading-[1.65]">
+            Join a community of readers in Nigeria exploring African writers and
+            modern classics. Each month, we meet to discuss the passages and
+            ideas that stay with us.
+          </p>
+        </div>
+        <figure className="min-w-0 text-center">
+          <div className="relative isolate grid h-[clamp(330px,30vw,410px)] place-items-center max-[801px]:h-[275px]">
+            {books.length === 1 ? (
+              <Cover featured book={book} />
+            ) : (
+              <div className="absolute inset-0 overflow-clip">
+                <div
+                  className="flex h-full transition-transform duration-450 ease-[cubic-bezier(0.22,0.7,0.25,1)]"
+                  style={{ transform: `translateX(-${index * 100}%)` }}
+                >
+                  {books.map((pick, i) => (
+                    <div
+                      className="grid min-w-0 shrink-0 basis-full grid-rows-[100%] place-items-center"
+                      key={pick.id}
+                      aria-hidden={index !== i}
+                    >
+                      <Cover featured book={pick} />
+                    </div>
                   ))}
-                </span>
-              </motion.div>
+                </div>
+              </div>
             )}
           </div>
-
-          {/* Second Book (Only when 2 books are active) */}
-          {activeBooksCount === 2 && (
-            <div
-              onClick={() => setFocusedBook(2)}
-              className={`absolute inset-0 w-full h-full group/book2 transition-all duration-500 translate-x-4 sm:translate-x-6 rotate-6 hover:scale-105 hover:z-30 hover:translate-x-2 sm:hover:translate-x-3 hover:rotate-0 cursor-pointer ${
-                focusedBook === 2 ? "z-20" : "z-10"
-              }`}
-            >
-              <div
-                className={`absolute inset-0 bg-rich-charcoal rounded-[1.5rem] md:rounded-[2.5rem] translate-x-2 translate-y-2 md:translate-x-4 md:translate-y-4 transition-opacity duration-500 ${
-                  focusedBook === 2 ? "opacity-100" : "opacity-70 sm:opacity-100"
-                }`}
-              />
-              <div
-                className={`relative w-full h-full overflow-hidden rounded-[1.5rem] md:rounded-[2.5rem] border-4 border-rich-charcoal bg-parchment transition-opacity duration-500 ${
-                  focusedBook === 2 ? "opacity-100" : "opacity-70 sm:opacity-100"
-                }`}
-              >
-                <img
-                  src={currentBook2.cover}
-                  alt={`Monthly Book Selection 2: ${currentBook2.title} by ${currentBook2.author}`}
-                  className="w-full h-full object-cover grayscale-[20%] group-hover/book2:grayscale-0 transition-all duration-500"
-                />
-              </div>
-
-              {/* Floating Sticker */}
-              <motion.div
-                animate={{ rotate: [-5, 5, -5], y: [-5, 5, -5] }}
-                transition={{ repeat: Infinity, duration: 4 }}
-                className="absolute -top-2 -right-3 md:-top-4 md:-right-6 w-12 h-12 md:w-18 md:h-18 bg-watermelon-pink rounded-full border-2 md:border-4 border-rich-charcoal flex items-center justify-center text-center p-0.5 md:p-1.5 shadow-xl z-30 pointer-events-none"
-              >
-                <span className="font-serif font-black text-rich-charcoal text-[6px] md:text-[9px] leading-tight uppercase">
-                  {badgeText.split(" ").map((word, i) => (
-                    <span key={i}>
-                      {word}
-                      <br />
-                    </span>
-                  ))}
-                </span>
-              </motion.div>
+          <figcaption
+            className="mt-[18px] text-[14px] wrap-anywhere"
+            aria-live="polite"
+          >
+            <span className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.17em] text-rust before:h-px before:w-9 before:bg-current justify-center after:h-px after:w-9 after:bg-current">
+              {badgeText.trim() || "Currently reading"}
+            </span>
+            <h2 className="mt-2.5 mb-1.5 font-serif text-[22px] leading-[1.35] tracking-[-0.03em]">
+              {book.title}
+            </h2>
+            <p>{book.author}</p>
+          </figcaption>
+          {books.length > 1 && (
+            <div className="mt-3.5 flex items-center justify-center gap-4 text-[13px]">
+              {books.map((item, i) => (
+                <button
+                  className="aria-pressed:text-rust aria-pressed:underline"
+                  key={i}
+                  aria-pressed={index === i}
+                  onClick={() => select(i)}
+                >
+                  {i === 0 ? "First" : "Second"} pick
+                </button>
+              ))}
             </div>
           )}
-        </motion.div>
+        </figure>
+      </section>
+      <div className="bg-ink text-paper">
+        <div className="mx-auto w-[min(88%,1160px)] flex items-center gap-5 py-8 max-[801px]:flex-wrap max-[801px]:justify-center max-[801px]:gap-4">
+          <CalendarBlank className="text-highlight" size={38} weight="light" />
+          <Countdown />
+        </div>
       </div>
-
-      {/* Meeting Timer Section - Guaranteed Visibility */}
-      <motion.div
-        initial={{ y: 50, opacity: 0 }}
-        whileInView={{ y: 0, opacity: 1 }}
-        viewport={{ once: true }}
-        className="w-full max-w-4xl bg-parchment p-8 md:p-16 rounded-[2.5rem] border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A] text-center z-10"
-      >
-        <h2 className="text-3xl md:text-4xl font-serif font-black text-rich-charcoal mb-2 uppercase tracking-tighter">
-          Next Meeting
-        </h2>
-        <p className="text-xs md:text-lg font-black text-rich-charcoal/30 uppercase tracking-[0.3em] mb-10">
-          Countdown to the Discussion
-        </p>
-        <Countdown />
-      </motion.div>
-    </section>
+    </>
   );
 }
