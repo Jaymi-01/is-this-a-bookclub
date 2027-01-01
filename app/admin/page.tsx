@@ -23,10 +23,8 @@ import {
   Users,
   WhatsappLogo,
   Envelope,
-  SignOut,
   CircleNotch,
   Download,
-  House,
   Camera,
   PencilLine,
   Trash,
@@ -36,7 +34,13 @@ import {
   Sparkle,
 } from "@phosphor-icons/react";
 import { AdminLogin } from "./AdminLogin";
-import Link from "next/link";
+import {
+  distinctEmails,
+  registrationDay,
+  registrationSheets,
+  type Registration,
+} from "@/lib/registrations";
+import { Dashboard } from "./Dashboard";
 import {
   collection,
   query,
@@ -46,7 +50,6 @@ import {
   doc,
   addDoc,
   serverTimestamp,
-  Timestamp,
   QuerySnapshot,
   DocumentData,
   QueryDocumentSnapshot,
@@ -60,14 +63,8 @@ import {
 
 import { toast } from "sonner";
 
-interface Submission {
+interface Submission extends Registration {
   id: string;
-  name: string;
-  email: string;
-  whatsapp: string;
-  favoriteGenre: string;
-  age?: string;
-  createdAt: Timestamp | null;
 }
 
 export default function AdminPage() {
@@ -99,15 +96,11 @@ export default function AdminPage() {
     setActiveMembers,
     communityImage,
     setCommunityImage,
-    signatures,
-    setSignatures,
     activeTheme,
     setActiveTheme,
     festiveGreeting,
     activeBooksCount,
     setActiveBooksCount,
-    gameModeEnabled,
-    setGameModeEnabled,
     init,
   } = useBookStore();
 
@@ -120,11 +113,9 @@ export default function AdminPage() {
   const [finishedCount, setFinishedCount] = useState(booksFinished);
   const [membersCount, setMembersCount] = useState(activeMembers);
   const [communityImageUrl, setCommunityImageUrl] = useState(communityImage);
-  const [signatureText, setSignatureText] = useState(signatures.join(", "));
   const [localActiveTheme, setLocalActiveTheme] = useState(activeTheme);
   const [localFestiveGreeting, setLocalFestiveGreeting] =
     useState(festiveGreeting);
-  const [localGameModeEnabled, setLocalGameModeEnabled] = useState(gameModeEnabled);
 
   const [pastBookForm, setPastBookForm] = useState({
     title: "",
@@ -174,6 +165,8 @@ export default function AdminPage() {
   const [archiveForm, setArchiveForm] = useState<Book | null>(null);
 
   const [customMeetingDate, setCustomMeetingDate] = useState(meetingDate);
+  const [exporting, setExporting] = useState(false);
+  const [requestSearch, setRequestSearch] = useState("");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [deleteConfirmData, setDeleteConfirmData] = useState<{
     id: string;
@@ -272,10 +265,6 @@ export default function AdminPage() {
   }, [communityImage]);
 
   useEffect(() => {
-    setSignatureText(signatures.join(", "));
-  }, [signatures]);
-
-  useEffect(() => {
     setCustomMeetingDate(meetingDate);
   }, [meetingDate]);
 
@@ -286,10 +275,6 @@ export default function AdminPage() {
   useEffect(() => {
     setLocalFestiveGreeting(festiveGreeting);
   }, [festiveGreeting]);
-
-  useEffect(() => {
-    setLocalGameModeEnabled(gameModeEnabled);
-  }, [gameModeEnabled]);
 
   useEffect(() => {
     if (!user) return;
@@ -324,6 +309,12 @@ export default function AdminPage() {
       console.error("Audit log failed", e);
     }
   };
+
+  const matchingRequests = submissions.filter(({ name, email }) =>
+    [name, email].some((value) =>
+      value?.toLowerCase().includes(requestSearch.trim().toLowerCase()),
+    ),
+  );
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -478,49 +469,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleUpdateSignatures = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoadingAction("signatures");
-    try {
-      const names = signatureText
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s !== "");
-      await setSignatures(names);
-      toast.success("Signature wall updated!");
-      logActivity("UPDATE_SIGNATURES", `Updated ${names.length} signatures`);
-    } catch (error: unknown) {
-      const e = error as Error;
-      toast.error(`Error: ${e.message}`);
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-  const handleUpdateGameMode = async (enabled: boolean) => {
-    setLoadingAction("gamemode");
-    try {
-      await setGameModeEnabled(enabled);
-      setLocalGameModeEnabled(enabled);
-      toast.success(
-        enabled
-          ? "Anniversary Game Mode activated! Website is now locked."
-          : "Anniversary Game Mode deactivated! Website is restored."
-      );
-      logActivity(
-        "UPDATE_GAMEMODE",
-        `Anniversary Game Mode ${enabled ? "activated" : "deactivated"}`
-      );
-    } catch (error: unknown) {
-      const e = error as Error;
-      toast.error(`Error: ${e.message}`);
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-
-
   const handleOpenArchiveModal = (bookNumber: 1 | 2) => {
     const targetBook = bookNumber === 1 ? currentBook : currentBook2;
     setArchiveForm({
@@ -629,73 +577,36 @@ export default function AdminPage() {
     }
   };
 
-  const handleDownloadExcel = () => {
-    if (submissions.length === 0) {
-      toast.success("No requests to download.");
-      return;
+  const handleDownloadExcel = async () => {
+    if (!submissions.length || exporting) return;
+    setExporting(true);
+    try {
+      const { default: writeExcelFile } =
+        await import("write-excel-file/browser");
+      await writeExcelFile(registrationSheets(submissions)).toFile(
+        "ITABC_Registrations_" + registrationDay(new Date()) + ".xlsx",
+      );
+      void logActivity(
+        "DOWNLOAD_XLSX",
+        "Exported " + submissions.length + " saved requests",
+      );
+      toast.success("Registration workbook ready.");
+    } catch {
+      toast.error("Could not export the workbook. Please try again.");
+    } finally {
+      setExporting(false);
     }
-    logActivity(
-      "DOWNLOAD_CSV",
-      `Downloaded ${submissions.length} member requests`,
-    );
-
-    const headers = [
-      "Name",
-      "Email",
-      "WhatsApp",
-      "Age",
-      "Favorite Genre",
-      "Date Requested",
-    ];
-    const rows = submissions.map((sub) => [
-      sub.name,
-      sub.email,
-      sub.whatsapp,
-      sub.age || "N/A",
-      sub.favoriteGenre,
-      sub.createdAt?.toDate ? sub.createdAt.toDate().toLocaleString() : "",
-    ]);
-
-    const xmlHeader = `<?xml version="1.0"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:html="http://www.w3.org/TR/REC-html40">
- <Worksheet ss:Name="Requests">
-  <Table>
-   <Row>
-    ${headers.map((h) => `<Cell><Data ss:Type="String">${h}</Data></Cell>`).join("")}
-   </Row>
-   ${rows
-     .map(
-       (row) => `
-   <Row>
-    ${row.map((cell) => `<Cell><Data ss:Type="String">${cell}</Data></Cell>`).join("")}
-   </Row>`,
-     )
-     .join("")}
-  </Table>
- </Worksheet>
-</Workbook>`;
-
-    const blob = new Blob([xmlHeader], { type: "application/vnd.ms-excel" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ITABC_Requests_${new Date().toISOString().split("T")[0]}.xls`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("Excel File Downloaded!");
   };
 
   if (isAuthLoading)
     return (
       <main className="club grid min-h-dvh place-items-center bg-paper text-ink">
         <p role="status" className="flex items-center gap-3 font-serif">
-          <CircleNotch aria-hidden className="motion-safe:animate-spin" size={22} />
+          <CircleNotch
+            aria-hidden
+            className="motion-safe:animate-spin"
+            size={22}
+          />
           Loading admin access…
         </p>
       </main>
@@ -713,105 +624,179 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-parchment font-sans pb-20">
-      <nav className="sticky top-0 z-50 bg-parchment border-b-4 border-rich-charcoal px-6 md:px-12 py-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-rich-charcoal rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#8C52FF] flex items-center justify-center">
-              <img
-                src="/logo.png"
-                alt="ITABC"
-                className="h-8 w-8 rounded-full object-cover"
-              />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-serif font-black text-rich-charcoal leading-none">
-                Control Center
-              </h1>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-vibrant-lilac">
-                ITABC Admin Dashboard
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 w-full md:w-auto">
-            <Link
-              href="/"
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-white text-rich-charcoal rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] font-black text-xs uppercase tracking-widest hover:translate-y-1 hover:shadow-none transition-all"
-            >
-              <House weight="bold" size={18} /> View Site
-            </Link>
-            <button
-              onClick={handleLogout}
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-watermelon-pink text-white rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] font-black text-xs uppercase tracking-widest hover:translate-y-1 hover:shadow-none transition-all"
-            >
-              <SignOut weight="bold" size={18} /> Logout
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      <div className="px-6 md:px-12 pt-12">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            <div className="lg:col-span-2 space-y-12">
-              {/* Monthly Spotlight */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b-2 border-rich-charcoal/10">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 bg-vibrant-lilac text-white rounded-xl">
-                      <BookOpen size={24} weight="fill" />
-                    </div>
-                    <div>
-                      <h2 className="text-2xl font-serif font-bold">
-                        Monthly Spotlight
-                      </h2>
-                      <p className="text-xs font-bold text-rich-charcoal/40 uppercase tracking-widest">
-                        Configure and update active reading picks
-                      </p>
-                    </div>
+    <div className="club min-h-screen bg-paper pb-20 font-sans text-ink [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-rust [&_input]:min-w-0 [&_input]:transition-colors [&_input:focus]:border-ink [&_textarea]:font-sans [&_button:disabled]:cursor-not-allowed">
+      <Dashboard
+        members={activeMembers}
+        finished={booksFinished}
+        requestsCount={submissions.length}
+        onLogout={handleLogout}
+        reading={
+          <>
+            {/* Monthly Spotlight */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b-2 border-rule">
+                <div className="flex items-center gap-3">
+                  <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                    <BookOpen size={24} weight="fill" />
                   </div>
-
-                  {/* Toggle Selector for 1 vs 2 books */}
-                  <div className="inline-flex bg-parchment p-1 rounded-xl border-2 border-rich-charcoal shrink-0 self-start sm:self-center">
-                    <button
-                      type="button"
-                      onClick={() => setActiveBooksCount(1)}
-                      className={`px-4 py-2 text-xs font-black uppercase rounded-lg border transition-all ${
-                        activeBooksCount === 1
-                          ? "bg-rich-charcoal text-parchment border-rich-charcoal shadow-[2px_2px_0px_#8C52FF]"
-                          : "border-transparent text-rich-charcoal/60 hover:text-rich-charcoal"
-                      }`}
-                    >
-                      1 Book
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveBooksCount(2)}
-                      className={`px-4 py-2 text-xs font-black uppercase rounded-lg border transition-all ${
-                        activeBooksCount === 2
-                          ? "bg-rich-charcoal text-parchment border-rich-charcoal shadow-[2px_2px_0px_#8C52FF]"
-                          : "border-transparent text-rich-charcoal/60 hover:text-rich-charcoal"
-                      }`}
-                    >
-                      2 Books
-                    </button>
+                  <div>
+                    <h2 className="text-2xl font-serif font-normal">
+                      Monthly picks
+                    </h2>
+                    <p className="text-xs font-semibold text-ink/75">
+                      Choose what appears on the homepage.
+                    </p>
                   </div>
                 </div>
 
-                <div className="space-y-8">
-                  {/* Book 1 Row */}
-                  <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center bg-parchment/35 p-6 rounded-2xl border-2 border-rich-charcoal">
+                {/* Toggle Selector for 1 vs 2 books */}
+                <div className="inline-flex bg-paper p-1 rounded-lg border border-rule shrink-0 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => setActiveBooksCount(1)}
+                    aria-pressed={activeBooksCount === 1}
+                    className={`px-4 py-2 text-xs font-semibold  rounded-lg border transition-all ${
+                      activeBooksCount === 1
+                        ? "bg-ink text-paper border-rule "
+                        : "border-transparent text-ink/60 hover:text-ink"
+                    }`}
+                  >
+                    1 Book
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBooksCount(2)}
+                    aria-pressed={activeBooksCount === 2}
+                    className={`px-4 py-2 text-xs font-semibold  rounded-lg border transition-all ${
+                      activeBooksCount === 2
+                        ? "bg-ink text-paper border-rule "
+                        : "border-transparent text-ink/60 hover:text-ink"
+                    }`}
+                  >
+                    2 Books
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-8">
+                {/* Book 1 Row */}
+                <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center bg-paper/60 p-4 sm:p-6 rounded-lg border border-rule">
+                  {/* Cover Thumbnail */}
+                  <div className="w-16 h-24 shrink-0 bg-paper rounded-lg border border-rule overflow-hidden self-start lg:self-center">
+                    {bookForm.cover ? (
+                      <img
+                        src={bookForm.cover}
+                        alt="Book 1"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[8px] font-semibold text-ink/20">
+                        No Cover
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Form Inputs Grid */}
+                  <form
+                    onSubmit={handleUpdateCurrent1}
+                    className="flex-1 min-w-0 w-full grid grid-cols-1 md:grid-cols-3 gap-4"
+                  >
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="club-title-1"
+                        className="text-xs font-semibold text-ink/75"
+                      >
+                        Title
+                      </label>
+                      <input
+                        id="club-title-1"
+                        value={bookForm.title}
+                        onChange={(e) =>
+                          setBookForm({ ...bookForm, title: e.target.value })
+                        }
+                        className="w-full p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="club-author-2"
+                        className="text-xs font-semibold text-ink/75"
+                      >
+                        Author
+                      </label>
+                      <input
+                        id="club-author-2"
+                        value={bookForm.author}
+                        onChange={(e) =>
+                          setBookForm({ ...bookForm, author: e.target.value })
+                        }
+                        className="w-full p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="club-cover-url-3"
+                        className="text-xs font-semibold text-ink/75"
+                      >
+                        Cover URL
+                      </label>
+                      <input
+                        id="club-cover-url-3"
+                        value={bookForm.cover}
+                        onChange={(e) =>
+                          setBookForm({ ...bookForm, cover: e.target.value })
+                        }
+                        className="w-full p-3 border border-rule rounded-lg bg-white text-xs"
+                        placeholder="Cover URL"
+                      />
+                    </div>
+
+                    {/* Action Buttons Row */}
+                    <div className="md:col-span-3 flex flex-wrap gap-3 pt-2">
+                      <button
+                        type="submit"
+                        disabled={loadingAction === "spotlight1"}
+                        className="flex-1 md:flex-none px-6 py-2.5 bg-ink text-white font-semibold rounded-lg border border-rule transition-all text-xs disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {loadingAction === "spotlight1" ? (
+                          <CircleNotch className="animate-spin" size={14} />
+                        ) : (
+                          "Update Book One"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenArchiveModal(1)}
+                        disabled={
+                          loadingAction === "archiving" || isArchiveModalOpen
+                        }
+                        className="flex-1 md:flex-none px-6 py-2.5 bg-paper text-ink rounded-lg border border-rule font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {loadingAction === "archiving" &&
+                        archivingBookNumber === 1 ? (
+                          <CircleNotch className="animate-spin" size={14} />
+                        ) : (
+                          <Archive weight="bold" size={14} />
+                        )}
+                        Archive Book One
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Book 2 Row */}
+                {activeBooksCount === 2 && (
+                  <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center bg-paper/60 p-4 sm:p-6 rounded-lg border border-rule">
                     {/* Cover Thumbnail */}
-                    <div className="w-16 h-24 shrink-0 bg-parchment rounded-xl border-2 border-rich-charcoal overflow-hidden shadow-[2px_2px_0px_#1A1A1A] self-start lg:self-center">
-                      {bookForm.cover ? (
+                    <div className="w-16 h-24 shrink-0 bg-paper rounded-lg border border-rule overflow-hidden self-start lg:self-center">
+                      {bookForm2.cover ? (
                         <img
-                          src={bookForm.cover}
-                          alt="Book 1"
+                          src={bookForm2.cover}
+                          alt="Book 2"
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[8px] font-black uppercase text-rich-charcoal/20">
+                        <div className="w-full h-full flex items-center justify-center text-[8px] font-semibold text-ink/20">
                           No Cover
                         </div>
                       )}
@@ -819,43 +804,64 @@ export default function AdminPage() {
 
                     {/* Form Inputs Grid */}
                     <form
-                      onSubmit={handleUpdateCurrent1}
-                      className="flex-1 w-full grid grid-cols-1 md:grid-cols-3 gap-4"
+                      onSubmit={handleUpdateCurrent2}
+                      className="flex-1 min-w-0 w-full grid grid-cols-1 md:grid-cols-3 gap-4"
                     >
                       <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                        <label
+                          htmlFor="club-title-4"
+                          className="text-xs font-semibold text-ink/75"
+                        >
                           Title
                         </label>
                         <input
-                          value={bookForm.title}
+                          id="club-title-4"
+                          value={bookForm2.title}
                           onChange={(e) =>
-                            setBookForm({ ...bookForm, title: e.target.value })
+                            setBookForm2({
+                              ...bookForm2,
+                              title: e.target.value,
+                            })
                           }
-                          className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                          className="w-full p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                        <label
+                          htmlFor="club-author-5"
+                          className="text-xs font-semibold text-ink/75"
+                        >
                           Author
                         </label>
                         <input
-                          value={bookForm.author}
+                          id="club-author-5"
+                          value={bookForm2.author}
                           onChange={(e) =>
-                            setBookForm({ ...bookForm, author: e.target.value })
+                            setBookForm2({
+                              ...bookForm2,
+                              author: e.target.value,
+                            })
                           }
-                          className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                          className="w-full p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                        <label
+                          htmlFor="club-cover-url-6"
+                          className="text-xs font-semibold text-ink/75"
+                        >
                           Cover URL
                         </label>
                         <input
-                          value={bookForm.cover}
+                          id="club-cover-url-6"
+                          value={bookForm2.cover}
                           onChange={(e) =>
-                            setBookForm({ ...bookForm, cover: e.target.value })
+                            setBookForm2({
+                              ...bookForm2,
+                              cover: e.target.value,
+                            })
                           }
-                          className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white text-xs"
+                          className="w-full p-3 border border-rule rounded-lg bg-white text-xs"
                           placeholder="Cover URL"
                         />
                       </div>
@@ -864,802 +870,694 @@ export default function AdminPage() {
                       <div className="md:col-span-3 flex flex-wrap gap-3 pt-2">
                         <button
                           type="submit"
-                          disabled={loadingAction === "spotlight1"}
-                          className="flex-1 md:flex-none px-6 py-2.5 bg-vibrant-lilac text-white font-black rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-0.5 hover:shadow-none transition-all uppercase text-xs disabled:opacity-50 flex items-center justify-center gap-2"
+                          disabled={loadingAction === "spotlight2"}
+                          className="flex-1 md:flex-none px-6 py-2.5 bg-ink text-white font-semibold rounded-lg border border-rule transition-all text-xs disabled:opacity-50 flex items-center justify-center gap-2"
                         >
-                          {loadingAction === "spotlight1" ? (
+                          {loadingAction === "spotlight2" ? (
                             <CircleNotch className="animate-spin" size={14} />
                           ) : (
-                            "Update Book One"
+                            "Update Book Two"
                           )}
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleOpenArchiveModal(1)}
+                          onClick={() => handleOpenArchiveModal(2)}
                           disabled={
                             loadingAction === "archiving" || isArchiveModalOpen
                           }
-                          className="flex-1 md:flex-none px-6 py-2.5 bg-rich-charcoal text-parchment rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#F06595] font-black text-xs uppercase hover:translate-y-0.5 hover:shadow-none transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                          className="flex-1 md:flex-none px-6 py-2.5 bg-paper text-ink rounded-lg border border-rule font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                           {loadingAction === "archiving" &&
-                          archivingBookNumber === 1 ? (
+                          archivingBookNumber === 2 ? (
                             <CircleNotch className="animate-spin" size={14} />
                           ) : (
                             <Archive weight="bold" size={14} />
                           )}
-                          Archive Book One
+                          Archive Book Two
                         </button>
                       </div>
                     </form>
                   </div>
-
-                  {/* Book 2 Row */}
-                  {activeBooksCount === 2 && (
-                    <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center bg-parchment/35 p-6 rounded-2xl border-2 border-rich-charcoal">
-                      {/* Cover Thumbnail */}
-                      <div className="w-16 h-24 shrink-0 bg-parchment rounded-xl border-2 border-rich-charcoal overflow-hidden shadow-[2px_2px_0px_#1A1A1A] self-start lg:self-center">
-                        {bookForm2.cover ? (
-                          <img
-                            src={bookForm2.cover}
-                            alt="Book 2"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[8px] font-black uppercase text-rich-charcoal/20">
-                            No Cover
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Form Inputs Grid */}
-                      <form
-                        onSubmit={handleUpdateCurrent2}
-                        className="flex-1 w-full grid grid-cols-1 md:grid-cols-3 gap-4"
-                      >
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
-                            Title
-                          </label>
-                          <input
-                            value={bookForm2.title}
-                            onChange={(e) =>
-                              setBookForm2({
-                                ...bookForm2,
-                                title: e.target.value,
-                              })
-                            }
-                            className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
-                            Author
-                          </label>
-                          <input
-                            value={bookForm2.author}
-                            onChange={(e) =>
-                              setBookForm2({
-                                ...bookForm2,
-                                author: e.target.value,
-                              })
-                            }
-                            className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
-                            Cover URL
-                          </label>
-                          <input
-                            value={bookForm2.cover}
-                            onChange={(e) =>
-                              setBookForm2({
-                                ...bookForm2,
-                                cover: e.target.value,
-                              })
-                            }
-                            className="w-full p-3 border-2 border-rich-charcoal rounded-xl bg-white text-xs"
-                            placeholder="Cover URL"
-                          />
-                        </div>
-
-                        {/* Action Buttons Row */}
-                        <div className="md:col-span-3 flex flex-wrap gap-3 pt-2">
-                          <button
-                            type="submit"
-                            disabled={loadingAction === "spotlight2"}
-                            className="flex-1 md:flex-none px-6 py-2.5 bg-vibrant-lilac text-white font-black rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-0.5 hover:shadow-none transition-all uppercase text-xs disabled:opacity-50 flex items-center justify-center gap-2"
-                          >
-                            {loadingAction === "spotlight2" ? (
-                              <CircleNotch className="animate-spin" size={14} />
-                            ) : (
-                              "Update Book Two"
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenArchiveModal(2)}
-                            disabled={
-                              loadingAction === "archiving" || isArchiveModalOpen
-                            }
-                            className="flex-1 md:flex-none px-6 py-2.5 bg-rich-charcoal text-parchment rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#F06595] font-black text-xs uppercase hover:translate-y-0.5 hover:shadow-none transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                          >
-                            {loadingAction === "archiving" &&
-                            archivingBookNumber === 2 ? (
-                              <CircleNotch className="animate-spin" size={14} />
-                            ) : (
-                              <Archive weight="bold" size={14} />
-                            )}
-                            Archive Book Two
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Manual Archive Entry */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-8">
-                  <div className="p-3 bg-forest-green text-white rounded-xl">
-                    <Plus size={24} weight="bold" />
-                  </div>
-                  <h2 className="text-2xl font-serif font-bold">
-                    Manual Archive Entry
-                  </h2>
-                </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!validatePastBook()) {
-                      toast.error("Please fix the errors in the form.");
-                      return;
-                    }
-                    setLoadingAction("manualArchive");
-                    try {
-                      const ratingVal = isNaN(pastBookForm.rating ?? 0)
-                        ? 0
-                        : pastBookForm.rating;
-                      await addPastBook({
-                        ...pastBookForm,
-                        rating: ratingVal,
-                        id: Math.random().toString(),
-                      });
-                      toast.success("Added!");
-                      logActivity(
-                        "MANUAL_ARCHIVE",
-                        `Manually added: ${pastBookForm.title}`,
-                      );
-                      setPastBookForm({
-                        title: "",
-                        author: "",
-                        cover: "",
-                        summary: "",
-                        rating: 5,
-                        dateRead: "Feb 2026",
-                      });
-                      setPastBookErrors({});
-                    } catch (error: unknown) {
-                      const e = error as Error;
-                      toast.error(`Error: ${e.message}`);
-                    } finally {
-                      setLoadingAction(null);
-                    }
-                  }}
-                  className="grid grid-cols-1 md:grid-cols-2 gap-6"
-                >
-                  <div className="flex flex-col gap-1">
-                    <input
-                      placeholder="Title"
-                      value={pastBookForm.title}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          title: e.target.value,
-                        });
-                        if (pastBookErrors.title)
-                          setPastBookErrors({ ...pastBookErrors, title: "" });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold"
-                    />
-                    {pastBookErrors.title && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.title}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <input
-                      placeholder="Author"
-                      value={pastBookForm.author}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          author: e.target.value,
-                        });
-                        if (pastBookErrors.author)
-                          setPastBookErrors({ ...pastBookErrors, author: "" });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold"
-                    />
-                    {pastBookErrors.author && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.author}
-                      </span>
-                    )}
-                  </div>
-                  <div className="md:col-span-2 flex flex-col gap-1">
-                    <input
-                      placeholder="Cover URL"
-                      value={pastBookForm.cover}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          cover: e.target.value,
-                        });
-                        if (pastBookErrors.cover)
-                          setPastBookErrors({ ...pastBookErrors, cover: "" });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment"
-                    />
-                    {pastBookErrors.cover && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.cover}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <input
-                      placeholder="Month"
-                      value={pastBookForm.dateRead}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          dateRead: e.target.value,
-                        });
-                        if (pastBookErrors.dateRead)
-                          setPastBookErrors({
-                            ...pastBookErrors,
-                            dateRead: "",
-                          });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold"
-                    />
-                    {pastBookErrors.dateRead && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.dateRead}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={pastBookForm.rating}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          rating: parseFloat(e.target.value),
-                        });
-                        if (pastBookErrors.rating)
-                          setPastBookErrors({ ...pastBookErrors, rating: "" });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold"
-                    />
-                    {pastBookErrors.rating && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.rating}
-                      </span>
-                    )}
-                  </div>
-                  <div className="md:col-span-2 flex flex-col gap-1">
-                    <textarea
-                      placeholder="Summary"
-                      value={pastBookForm.summary}
-                      onChange={(e) => {
-                        setPastBookForm({
-                          ...pastBookForm,
-                          summary: e.target.value,
-                        });
-                        if (pastBookErrors.summary)
-                          setPastBookErrors({ ...pastBookErrors, summary: "" });
-                      }}
-                      className="p-4 border-4 border-rich-charcoal rounded-xl bg-parchment h-32 resize-none"
-                    />
-                    {pastBookErrors.summary && (
-                      <span className="text-xs text-watermelon-pink font-bold pl-1">
-                        {pastBookErrors.summary}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="md:col-span-2 bg-forest-green text-white font-black p-4 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] uppercase disabled:opacity-50"
-                  >
-                    {loadingAction === "manualArchive" ? (
-                      <CircleNotch className="animate-spin" size={24} />
-                    ) : (
-                      "Add Past Book"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Manage Archive */}
-              <section className="bg-white p-4 md:p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-8">
-                  <div className="p-3 bg-vibrant-lilac text-white rounded-xl">
-                    <Archive size={24} weight="fill" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl md:text-2xl font-serif font-bold">
-                      Manage Archive
-                    </h2>
-                    <p className="text-[10px] md:text-xs font-bold text-rich-charcoal/40 uppercase tracking-widest">
-                      Edit or remove past books
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-6">
-                  {localPastBooks.length === 0 ? (
-                    <div className="text-center py-12 border-4 border-dashed border-rich-charcoal/10 rounded-2xl text-rich-charcoal/40 font-bold">
-                      No books in archive yet.
-                    </div>
-                  ) : (
-                    <>
-                      <Reorder.Group
-                        axis="y"
-                        values={currentItems}
-                        onReorder={handlePageReorder}
-                        className="space-y-6"
-                      >
-                        {currentItems.map((book) => (
-                          <ReorderableBookItem
-                            key={book.id}
-                            book={book}
-                            editingBookId={editingBookId}
-                            editBookForm={editBookForm}
-                            loadingAction={loadingAction}
-                            onStartEdit={handleStartEdit}
-                            onCancelEdit={handleCancelEdit}
-                            onUpdatePastBook={handleUpdatePastBook}
-                            onDeletePastBook={handleDeletePastBook}
-                            setEditBookForm={setEditBookForm}
-                            onDragEnd={handleDragEnd}
-                          />
-                        ))}
-                      </Reorder.Group>
-
-                      {totalPages > 1 && (
-                        <div className="flex items-center justify-center gap-2 pt-6 border-t-2 border-dashed border-rich-charcoal/10">
-                          <button
-                            type="button"
-                            disabled={currentPage === 1}
-                            onClick={() =>
-                              setCurrentPage((prev) => Math.max(prev - 1, 1))
-                            }
-                            className="p-2.5 bg-white text-rich-charcoal rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-[2px] hover:shadow-none transition-all disabled:opacity-50 flex items-center justify-center animate-transition"
-                          >
-                            <CaretLeft size={16} weight="bold" />
-                          </button>
-
-                          {Array.from(
-                            { length: totalPages },
-                            (_, i) => i + 1,
-                          ).map((page) => (
-                            <button
-                              key={page}
-                              type="button"
-                              onClick={() => setCurrentPage(page)}
-                              className={`w-10 h-10 font-bold rounded-xl border-2 border-rich-charcoal transition-all flex items-center justify-center ${
-                                currentPage === page
-                                  ? "bg-vibrant-lilac text-white shadow-none translate-y-[2px]"
-                                  : "bg-white text-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-[2px] hover:shadow-none"
-                              }`}
-                            >
-                              {page}
-                            </button>
-                          ))}
-
-                          <button
-                            type="button"
-                            disabled={currentPage === totalPages}
-                            onClick={() =>
-                              setCurrentPage((prev) =>
-                                Math.min(prev + 1, totalPages),
-                              )
-                            }
-                            className="p-2.5 bg-white text-rich-charcoal rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-[2px] hover:shadow-none transition-all disabled:opacity-50 flex items-center justify-center animate-transition"
-                          >
-                            <CaretRight size={16} weight="bold" />
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </section>
-            </div>
-
-            <div className="space-y-12">
-              {/* Community Photo Section */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-vibrant-lilac text-white rounded-xl">
-                    <Camera size={20} weight="fill" />
-                  </div>
-                  <h2 className="text-xl font-serif font-bold">
-                    Community Photo
-                  </h2>
-                </div>
-                <form
-                  onSubmit={handleUpdateCommunityImage}
-                  className="space-y-4"
-                >
-                  <div className="aspect-video w-full bg-parchment rounded-xl border-4 border-rich-charcoal overflow-hidden mb-4 shadow-[4px_4px_0px_#1A1A1A]">
-                    <img
-                      src={communityImageUrl}
-                      alt="Preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <input
-                    value={communityImageUrl}
-                    onChange={(e) => setCommunityImageUrl(e.target.value)}
-                    className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-medium text-xs"
-                    placeholder="Paste Image URL here..."
-                  />
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-vibrant-lilac text-white font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] text-xs uppercase flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {loadingAction === "community" ? (
-                      <CircleNotch
-                        className="animate-spin"
-                        size={20}
-                        weight="bold"
-                      />
-                    ) : (
-                      "Update Vibe Photo"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Signature Wall Management */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-watermelon-pink text-rich-charcoal rounded-xl">
-                    <PencilLine size={20} weight="fill" />
-                  </div>
-                  <h2 className="text-xl font-serif font-bold">
-                    Signature Wall
-                  </h2>
-                </div>
-                <form onSubmit={handleUpdateSignatures} className="space-y-4">
-                  <p className="text-[10px] font-bold text-rich-charcoal/40 uppercase tracking-widest leading-relaxed">
-                    Enter names separated by commas. These will appear blurred
-                    in the background of the &quot;Family&quot; section.
-                  </p>
-                  <textarea
-                    value={signatureText}
-                    onChange={(e) => setSignatureText(e.target.value)}
-                    className="w-full p-4 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm h-32 focus:ring-4 focus:ring-watermelon-pink outline-none resize-none"
-                    placeholder="Tunde, Amaka, Chidi, Joel..."
-                  />
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-rich-charcoal text-parchment font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#F06595] text-xs uppercase flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {loadingAction === "signatures" ? (
-                      <CircleNotch
-                        className="animate-spin"
-                        size={20}
-                        weight="bold"
-                      />
-                    ) : (
-                      "Save Signatures"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Anniversary Game Mode Card */}
-              {user?.email === "millerjoel7597@gmail.com" && (
-                <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-3">
-                      <div className="p-3 bg-vibrant-lilac text-white rounded-xl">
-                        <Sparkle size={20} weight="fill" />
-                      </div>
-                      <div>
-                        <h2 className="text-xl font-serif font-bold">Anniversary Game</h2>
-                        <p className="text-[10px] font-black text-rich-charcoal/40 uppercase tracking-wider mt-0.5">
-                          1-Year Celebration Cheat Prevention
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Toggle Switch */}
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={localGameModeEnabled}
-                        disabled={loadingAction === "gamemode"}
-                        onChange={(e) => handleUpdateGameMode(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-14 h-7 bg-parchment border-2 border-rich-charcoal peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-rich-charcoal after:border-rich-charcoal after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-forest-green transition-all shadow-[2px_2px_0px_#1A1A1A]"></div>
-                      <span className="ml-3 text-xs font-black uppercase text-rich-charcoal select-none">
-                        {localGameModeEnabled ? "Active" : "Inactive"}
-                      </span>
-                    </label>
-                  </div>
-
-                  <div className="mt-4 p-4 bg-parchment border-2 border-rich-charcoal rounded-2xl">
-                    <p className="text-xs font-bold text-rich-charcoal/70 leading-relaxed">
-                      🚨 <strong>When active:</strong> The landing page is completely blacked out with a playful &quot;No Cheating!&quot; modal to lock access to reading counts and archives during your anniversary games.
-                    </p>
-                  </div>
-                </section>
-              )}
-
-              {/* Club Statistics */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-forest-green text-white rounded-xl">
-                    <TrendUp size={20} weight="fill" />
-                  </div>
-                  <h2 className="text-xl font-serif font-bold">Statistics</h2>
-                </div>
-                <form onSubmit={handleUpdateStats} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-black uppercase text-rich-charcoal/40">
-                        Finished
-                      </label>
-                      <input
-                        type="number"
-                        value={finishedCount}
-                        onChange={(e) =>
-                          setFinishedCount(parseInt(e.target.value))
-                        }
-                        className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-black uppercase text-rich-charcoal/40">
-                        Active
-                      </label>
-                      <input
-                        type="number"
-                        value={membersCount}
-                        onChange={(e) =>
-                          setMembersCount(parseInt(e.target.value))
-                        }
-                        className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-forest-green text-white font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] text-xs uppercase disabled:opacity-50"
-                  >
-                    {loadingAction === "stats" ? (
-                      <CircleNotch className="animate-spin" size={20} />
-                    ) : (
-                      "Update Stats"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Theme Settings Control */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A]">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-watermelon-pink text-white rounded-xl">
-                    <Sparkle size={20} weight="fill" />
-                  </div>
-                  <h2 className="text-xl font-serif font-bold">
-                    Seasonal Themes
-                  </h2>
-                </div>
-                <form onSubmit={handleUpdateFestive} className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase text-rich-charcoal/40">
-                      Select Active Theme
-                    </label>
-                    <select
-                      value={localActiveTheme}
-                      onChange={(e) => {
-                        const nextTheme = e.target.value;
-                        setLocalActiveTheme(nextTheme);
-                        setLocalFestiveGreeting(greetings[nextTheme] ?? "");
-                      }}
-                      className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm focus:ring-4 focus:ring-watermelon-pink outline-none"
-                    >
-                      <option value="auto">Automatic (Lagos time)</option>
-                      <option value="default">Default style all year</option>
-                      <option value="christmas">Christmas Theme 🎄</option>
-                      <option value="eid">Eid Theme 🌙</option>
-                      <option value="valentine">
-                        Valentine&apos;s Day Theme 💖
-                      </option>
-                      <option value="newyear">
-                        New Year Celebration Theme 🎆
-                      </option>
-                    </select>
-                  </div>
-                  {localActiveTheme === "auto" ? (
-                    <p className="text-sm">Christmas runs Dec 1–30, New Year Dec 31–Jan 7 and Valentine’s Feb 8–14. Eid dates follow the Umm al-Qura calendar and may differ locally. Select a theme to override the schedule.</p>
-                  ) : localActiveTheme !== "default" && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase text-rich-charcoal/40">
-                      Greeting Banner Text (Optional)
-                    </label>
-                    <input
-                      value={localFestiveGreeting}
-                      onChange={(e) => setLocalFestiveGreeting(e.target.value)}
-                      className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm focus:ring-4 focus:ring-watermelon-pink outline-none"
-                      placeholder="Custom greeting banner message..."
-                    />
-                  </div>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-watermelon-pink text-white font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] text-xs uppercase disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {loadingAction === "festive" ? (
-                      <CircleNotch className="animate-spin" size={20} />
-                    ) : (
-                      "Save Theme Settings"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Badge & Timer */}
-              <section className="bg-white p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A] space-y-8">
-                <form onSubmit={handleUpdateBadge} className="space-y-4">
-                  <div className="flex items-center gap-2 mb-2 font-serif font-bold">
-                    <Plus size={18} /> Badge
-                  </div>
-                  <input
-                    value={currentBadge}
-                    onChange={(e) => setCurrentBadge(e.target.value)}
-                    className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-vibrant-lilac text-white font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] text-xs uppercase disabled:opacity-50"
-                  >
-                    {loadingAction === "badge" ? (
-                      <CircleNotch className="animate-spin" size={20} />
-                    ) : (
-                      "Update Badge"
-                    )}
-                  </button>
-                </form>
-                <form
-                  onSubmit={handleUpdateTimer}
-                  className="space-y-4 border-t-4 border-dashed border-rich-charcoal/10 pt-8"
-                >
-                  <label htmlFor="meeting-date" className="flex items-center gap-2 mb-2 font-serif font-bold">
-                    <Calendar size={18} /> Next discussion (Lagos time, WAT)
-                  </label>
-                  <p className="text-sm">Leave blank for the last Saturday of each month at 2 PM WAT.</p>
-                  <input
-                    id="meeting-date"
-                    type="datetime-local"
-                    value={customMeetingDate}
-                    onChange={(e) => setCustomMeetingDate(e.target.value)}
-                    className="w-full p-3 border-4 border-rich-charcoal rounded-xl bg-parchment font-bold text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!!loadingAction}
-                    className="w-full bg-watermelon-pink text-white font-black p-3 rounded-xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] text-xs uppercase disabled:opacity-50"
-                  >
-                    {loadingAction === "timer" ? (
-                      <CircleNotch className="animate-spin" size={20} />
-                    ) : (
-                      "Update Timer"
-                    )}
-                  </button>
-                </form>
-              </section>
-
-              {/* Requests */}
-              <section className="bg-parchment p-8 rounded-3xl border-4 border-rich-charcoal shadow-[8px_8px_0px_#1A1A1A] max-h-[500px] overflow-y-auto">
-                <h2 className="text-xl font-serif font-bold text-rich-charcoal mb-6 flex items-center gap-2">
-                  <Users weight="fill" /> Requests ({submissions.length})
-                </h2>
-                <div className="space-y-4">
-                  {submissions.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="bg-white p-4 rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] relative"
-                    >
-                      <button
-                        disabled={loadingAction === `delete-${sub.id}`}
-                        onClick={() =>
-                          setDeleteConfirmData({ id: sub.id, email: sub.email })
-                        }
-                        className="absolute top-2 right-2 text-rich-charcoal/20 hover:text-watermelon-pink transition-colors"
-                      >
-                        {loadingAction === `delete-${sub.id}` ? (
-                          <CircleNotch className="animate-spin" />
-                        ) : (
-                          <Trash weight="bold" size={18} />
-                        )}
-                      </button>
-                      <h4 className="font-black text-xs uppercase flex items-center gap-2 flex-wrap">
-                        <span>{sub.name}</span>
-                        {sub.age && (
-                          <span className="text-[9px] bg-rich-charcoal/5 px-2 py-0.5 rounded-full font-bold normal-case text-rich-charcoal/60">
-                            Age: {sub.age}
-                          </span>
-                        )}
-                      </h4>
-                      <div className="flex flex-col gap-1 mt-1">
-                        <a
-                          href={`https://wa.me/${sub.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`You received this message because you signified interest in joining *Is this a bookclub*. here is the link to join the official whatsapp group chat: https://chat.whatsapp.com/JIMVWDy51sd7YoBxPkDZJR Welcome, and we do hope you enjoy your stay. -ITABC TEAM`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-black text-green-600 uppercase hover:underline"
-                        >
-                          <WhatsappLogo weight="fill" /> Invite to WhatsApp
-                        </a>
-                        <a
-                          href={`mailto:${sub.email}?subject=${encodeURIComponent("Welcome to Is This A Bookclub?")}&body=${encodeURIComponent(`Hi ${sub.name},\n\nYou received this message because you signified interest in joining Is This A Bookclub.\n\nHere is the link to join the official WhatsApp group chat: https://chat.whatsapp.com/JIMVWDy51sd7YoBxPkDZJR\n\nWelcome, and we do hope you enjoy your stay.\n\n- ITABC TEAM`)}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-black text-watermelon-pink uppercase hover:underline"
-                        >
-                          <Envelope weight="fill" /> Invite to Email
-                        </a>
-                        <div className="text-[9px] font-bold text-rich-charcoal/40 truncate">
-                          {sub.email}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {submissions.length > 0 && (
-                  <button
-                    onClick={handleDownloadExcel}
-                    className="w-full mt-6 py-3 bg-rich-charcoal text-parchment rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#8C52FF] font-black text-xs uppercase flex items-center justify-center gap-2"
-                  >
-                    <Download weight="bold" /> Download Excel
-                  </button>
                 )}
-              </section>
-            </div>
-          </div>
-        </div>
-      </div>
+              </div>
+            </section>
+            {/* Badge & Timer */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm space-y-8">
+              <form onSubmit={handleUpdateBadge} className="space-y-4">
+                <div className="flex items-center gap-2 mb-2 font-serif font-normal">
+                  <Plus size={18} /> Monthly pick label
+                </div>
+                <input
+                  aria-label="Monthly pick label"
+                  value={currentBadge}
+                  onChange={(e) => setCurrentBadge(e.target.value)}
+                  className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="w-full bg-ink text-white font-semibold p-3 rounded-lg border border-rule text-xs disabled:opacity-50"
+                >
+                  {loadingAction === "badge" ? (
+                    <CircleNotch className="animate-spin" size={20} />
+                  ) : (
+                    "Save label"
+                  )}
+                </button>
+              </form>
+              <form
+                onSubmit={handleUpdateTimer}
+                className="space-y-4 border-t-4 border-dashed border-rule pt-8"
+              >
+                <label
+                  htmlFor="meeting-date"
+                  className="flex items-center gap-2 mb-2 font-serif font-normal"
+                >
+                  <Calendar size={18} /> Next discussion (Lagos time, WAT)
+                </label>
+                <p className="text-sm">
+                  Leave blank for the last Saturday of each month at 2 PM WAT.
+                </p>
+                <input
+                  id="meeting-date"
+                  type="datetime-local"
+                  value={customMeetingDate}
+                  onChange={(e) => setCustomMeetingDate(e.target.value)}
+                  className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="w-full bg-rust text-white font-semibold p-3 rounded-lg border border-rule text-xs disabled:opacity-50"
+                >
+                  {loadingAction === "timer" ? (
+                    <CircleNotch className="animate-spin" size={20} />
+                  ) : (
+                    "Save discussion date"
+                  )}
+                </button>
+              </form>
+            </section>
+          </>
+        }
+        archive={
+          <>
+            {/* Past reads */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-3 mb-8">
+                <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                  <Archive size={24} weight="fill" />
+                </div>
+                <div>
+                  <h2 className="text-xl md:text-2xl font-serif font-normal">
+                    Past reads
+                  </h2>
+                  <p className="text-xs md:text-xs font-semibold text-ink/75">
+                    Drag to reorder, edit or remove books.
+                  </p>
+                </div>
+              </div>
 
+              <div className="space-y-6">
+                {localPastBooks.length === 0 ? (
+                  <div className="text-center py-12 border border-dashed border-rule rounded-lg text-ink/75 font-semibold">
+                    No books in archive yet.
+                  </div>
+                ) : (
+                  <>
+                    <Reorder.Group
+                      axis="y"
+                      values={currentItems}
+                      onReorder={handlePageReorder}
+                      className="space-y-6"
+                    >
+                      {currentItems.map((book) => (
+                        <ReorderableBookItem
+                          key={book.id}
+                          book={book}
+                          editingBookId={editingBookId}
+                          editBookForm={editBookForm}
+                          loadingAction={loadingAction}
+                          onStartEdit={handleStartEdit}
+                          onCancelEdit={handleCancelEdit}
+                          onUpdatePastBook={handleUpdatePastBook}
+                          onDeletePastBook={handleDeletePastBook}
+                          setEditBookForm={setEditBookForm}
+                          onDragEnd={handleDragEnd}
+                        />
+                      ))}
+                    </Reorder.Group>
+
+                    {totalPages > 1 && (
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-6 border-t-2 border-dashed border-rule">
+                        <button
+                          type="button"
+                          aria-label="Previous archive page"
+                          disabled={currentPage === 1}
+                          onClick={() =>
+                            setCurrentPage((prev) => Math.max(prev - 1, 1))
+                          }
+                          className="p-2.5 bg-white text-ink rounded-lg border border-rule transition-all disabled:opacity-50 flex items-center justify-center "
+                        >
+                          <CaretLeft size={16} weight="bold" />
+                        </button>
+
+                        {Array.from(
+                          { length: totalPages },
+                          (_, i) => i + 1,
+                        ).map((page) => (
+                          <button
+                            key={page}
+                            aria-current={
+                              currentPage === page ? "page" : undefined
+                            }
+                            type="button"
+                            onClick={() => setCurrentPage(page)}
+                            className={`w-10 h-10 font-semibold rounded-lg border border-rule transition-all flex items-center justify-center ${
+                              currentPage === page
+                                ? "bg-ink text-white shadow-none translate-y-[2px]"
+                                : "bg-white text-ink   "
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+
+                        <button
+                          type="button"
+                          aria-label="Next archive page"
+                          disabled={currentPage === totalPages}
+                          onClick={() =>
+                            setCurrentPage((prev) =>
+                              Math.min(prev + 1, totalPages),
+                            )
+                          }
+                          className="p-2.5 bg-white text-ink rounded-lg border border-rule transition-all disabled:opacity-50 flex items-center justify-center "
+                        >
+                          <CaretRight size={16} weight="bold" />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+            {/* Add a past read */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-3 mb-8">
+                <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                  <Plus size={24} weight="bold" />
+                </div>
+                <h2 className="text-2xl font-serif font-normal">
+                  Manual Archive Entry
+                </h2>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!validatePastBook()) {
+                    toast.error("Please fix the errors in the form.");
+                    return;
+                  }
+                  setLoadingAction("manualArchive");
+                  try {
+                    const ratingVal = isNaN(pastBookForm.rating ?? 0)
+                      ? 0
+                      : pastBookForm.rating;
+                    await addPastBook({
+                      ...pastBookForm,
+                      rating: ratingVal,
+                      id: Math.random().toString(),
+                    });
+                    toast.success("Added!");
+                    logActivity(
+                      "MANUAL_ARCHIVE",
+                      `Manually added: ${pastBookForm.title}`,
+                    );
+                    setPastBookForm({
+                      title: "",
+                      author: "",
+                      cover: "",
+                      summary: "",
+                      rating: 5,
+                      dateRead: "Feb 2026",
+                    });
+                    setPastBookErrors({});
+                  } catch (error: unknown) {
+                    const e = error as Error;
+                    toast.error(`Error: ${e.message}`);
+                  } finally {
+                    setLoadingAction(null);
+                  }
+                }}
+                className="grid grid-cols-1 md:grid-cols-2 gap-6"
+              >
+                <div className="flex flex-col gap-1">
+                  <input
+                    placeholder="Title"
+                    value={pastBookForm.title}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        title: e.target.value,
+                      });
+                      if (pastBookErrors.title)
+                        setPastBookErrors({ ...pastBookErrors, title: "" });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper font-semibold"
+                  />
+                  {pastBookErrors.title && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.title}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <input
+                    placeholder="Author"
+                    value={pastBookForm.author}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        author: e.target.value,
+                      });
+                      if (pastBookErrors.author)
+                        setPastBookErrors({ ...pastBookErrors, author: "" });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper font-semibold"
+                  />
+                  {pastBookErrors.author && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.author}
+                    </span>
+                  )}
+                </div>
+                <div className="md:col-span-2 flex flex-col gap-1">
+                  <input
+                    placeholder="Cover URL"
+                    value={pastBookForm.cover}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        cover: e.target.value,
+                      });
+                      if (pastBookErrors.cover)
+                        setPastBookErrors({ ...pastBookErrors, cover: "" });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper"
+                  />
+                  {pastBookErrors.cover && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.cover}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <input
+                    placeholder="Month"
+                    value={pastBookForm.dateRead}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        dateRead: e.target.value,
+                      });
+                      if (pastBookErrors.dateRead)
+                        setPastBookErrors({
+                          ...pastBookErrors,
+                          dateRead: "",
+                        });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper font-semibold"
+                  />
+                  {pastBookErrors.dateRead && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.dateRead}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={pastBookForm.rating}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        rating: parseFloat(e.target.value),
+                      });
+                      if (pastBookErrors.rating)
+                        setPastBookErrors({ ...pastBookErrors, rating: "" });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper font-semibold"
+                  />
+                  {pastBookErrors.rating && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.rating}
+                    </span>
+                  )}
+                </div>
+                <div className="md:col-span-2 flex flex-col gap-1">
+                  <textarea
+                    placeholder="Summary"
+                    value={pastBookForm.summary}
+                    onChange={(e) => {
+                      setPastBookForm({
+                        ...pastBookForm,
+                        summary: e.target.value,
+                      });
+                      if (pastBookErrors.summary)
+                        setPastBookErrors({ ...pastBookErrors, summary: "" });
+                    }}
+                    className="p-4 border border-rule rounded-lg bg-paper h-32 resize-none"
+                  />
+                  {pastBookErrors.summary && (
+                    <span className="text-xs text-rust font-semibold pl-1">
+                      {pastBookErrors.summary}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="md:col-span-2 bg-ink text-white font-semibold p-4 rounded-lg border border-rule disabled:opacity-50"
+                >
+                  {loadingAction === "manualArchive" ? (
+                    <CircleNotch className="animate-spin" size={24} />
+                  ) : (
+                    "Add Past Book"
+                  )}
+                </button>
+              </form>
+            </section>
+          </>
+        }
+        community={
+          <>
+            {/* Club Statistics */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                  <TrendUp size={20} weight="fill" />
+                </div>
+                <h2 className="text-xl font-serif font-normal">Statistics</h2>
+              </div>
+              <form onSubmit={handleUpdateStats} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="club-finished-7"
+                      className="text-xs font-semibold text-ink/75"
+                    >
+                      Finished
+                    </label>
+                    <input
+                      id="club-finished-7"
+                      type="number"
+                      value={finishedCount}
+                      onChange={(e) =>
+                        setFinishedCount(parseInt(e.target.value))
+                      }
+                      className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="club-active-8"
+                      className="text-xs font-semibold text-ink/75"
+                    >
+                      Active
+                    </label>
+                    <input
+                      id="club-active-8"
+                      type="number"
+                      value={membersCount}
+                      onChange={(e) =>
+                        setMembersCount(parseInt(e.target.value))
+                      }
+                      className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="w-full bg-ink text-white font-semibold p-3 rounded-lg border border-rule text-xs disabled:opacity-50"
+                >
+                  {loadingAction === "stats" ? (
+                    <CircleNotch className="animate-spin" size={20} />
+                  ) : (
+                    "Update Stats"
+                  )}
+                </button>
+              </form>
+            </section>
+            {/* Community photo Section */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                  <Camera size={20} weight="fill" />
+                </div>
+                <h2 className="text-xl font-serif font-normal">
+                  Community Photo
+                </h2>
+              </div>
+              <form onSubmit={handleUpdateCommunityImage} className="space-y-4">
+                <div className="aspect-video w-full bg-paper rounded-lg border border-rule overflow-hidden mb-4">
+                  <img
+                    src={communityImageUrl}
+                    alt="Preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <input
+                  aria-label="Community photo URL"
+                  value={communityImageUrl}
+                  onChange={(e) => setCommunityImageUrl(e.target.value)}
+                  className="w-full p-3 border border-rule rounded-lg bg-paper font-medium text-xs"
+                  placeholder="Paste Image URL here..."
+                />
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="w-full bg-ink text-white font-semibold p-3 rounded-lg border border-rule text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {loadingAction === "community" ? (
+                    <CircleNotch
+                      className="animate-spin"
+                      size={20}
+                      weight="bold"
+                    />
+                  ) : (
+                    "Update Vibe Photo"
+                  )}
+                </button>
+              </form>
+            </section>
+          </>
+        }
+        requests={
+          <>
+            {/* Requests */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2 font-serif text-xl">
+                    <Users weight="fill" /> Registrations
+                  </h2>
+                  <p className="mt-2 text-sm text-ink/80">
+                    {submissions.length} saved requests ·{" "}
+                    {distinctEmails(submissions)} distinct email addresses
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={exporting || !submissions.length}
+                  onClick={handleDownloadExcel}
+                  className="flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-paper transition-colors hover:bg-rust disabled:opacity-50"
+                >
+                  {exporting ? (
+                    <CircleNotch className="motion-safe:animate-spin" />
+                  ) : (
+                    <Download weight="bold" />
+                  )}
+                  {exporting ? "Preparing workbook…" : "Export all to Excel"}
+                </button>
+              </div>
+              <div className="space-y-4">
+                <input
+                  type="search"
+                  placeholder="Search by name or email"
+                  aria-label="Search requests"
+                  className="w-full rounded-md border border-rule bg-white p-3 text-sm"
+                  value={requestSearch}
+                  onChange={(e) => setRequestSearch(e.target.value)}
+                />
+                {requestSearch.trim() && (
+                  <p role="status" className="text-sm">
+                    {matchingRequests.length} of {submissions.length} requests
+                    shown
+                  </p>
+                )}
+                {!matchingRequests.length && (
+                  <p className="py-8 text-center text-sm">
+                    {submissions.length
+                      ? "No matching requests."
+                      : "No membership requests yet."}
+                  </p>
+                )}
+                {matchingRequests.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="bg-white p-4 rounded-lg border border-rule relative"
+                  >
+                    <button
+                      disabled={loadingAction === `delete-${sub.id}`}
+                      onClick={() =>
+                        setDeleteConfirmData({ id: sub.id, email: sub.email })
+                      }
+                      aria-label={"Delete request from " + sub.name}
+                      className="absolute top-2 right-2 p-2 text-ink/70 hover:text-rust transition-colors"
+                    >
+                      {loadingAction === `delete-${sub.id}` ? (
+                        <CircleNotch className="animate-spin" />
+                      ) : (
+                        <Trash weight="bold" size={18} />
+                      )}
+                    </button>
+                    <h4 className="pr-10 font-semibold text-base flex items-center gap-2 flex-wrap wrap-anywhere">
+                      <span>{sub.name}</span>
+                      {sub.age && (
+                        <span className="text-xs bg-ink/5 px-2 py-0.5 rounded-full font-semibold normal-case text-ink/60">
+                          Age: {sub.age}
+                        </span>
+                      )}
+                    </h4>
+                    <div className="flex flex-col gap-1 mt-1">
+                      <a
+                        href={`https://wa.me/${sub.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`You received this message because you signified interest in joining *Is this a bookclub*. here is the link to join the official whatsapp group chat: https://chat.whatsapp.com/JIMVWDy51sd7YoBxPkDZJR Welcome, and we do hope you enjoy your stay. -ITABC TEAM`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-ink hover:underline"
+                      >
+                        <WhatsappLogo weight="fill" /> Invite to WhatsApp
+                      </a>
+                      <a
+                        href={`mailto:${sub.email}?subject=${encodeURIComponent("Welcome to Is This A Bookclub?")}&body=${encodeURIComponent(`Hi ${sub.name},\n\nYou received this message because you signified interest in joining Is This A Bookclub.\n\nHere is the link to join the official WhatsApp group chat: https://chat.whatsapp.com/JIMVWDy51sd7YoBxPkDZJR\n\nWelcome, and we do hope you enjoy your stay.\n\n- ITABC TEAM`)}`}
+                        className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-rust hover:underline"
+                      >
+                        <Envelope weight="fill" /> Invite by email
+                      </a>
+                      <div className="text-sm text-ink/75 wrap-anywhere">
+                        {sub.email}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        }
+        settings={
+          <>
+            {/* Theme Settings Control */}
+            <section className="min-w-0 rounded-lg border border-rule bg-[#fffdf7] p-5 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="shrink-0 p-2.5 bg-panel text-rust rounded-lg">
+                  <Sparkle size={20} weight="fill" />
+                </div>
+                <h2 className="text-xl font-serif font-normal">
+                  Seasonal themes
+                </h2>
+              </div>
+              <form onSubmit={handleUpdateFestive} className="space-y-4">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="club-select-active-theme-9"
+                    className="text-xs font-semibold text-ink/75"
+                  >
+                    Select Active Theme
+                  </label>
+                  <select
+                    id="club-select-active-theme-9"
+                    value={localActiveTheme}
+                    onChange={(e) => {
+                      const nextTheme = e.target.value;
+                      setLocalActiveTheme(nextTheme);
+                      setLocalFestiveGreeting(greetings[nextTheme] ?? "");
+                    }}
+                    className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm focus:ring-4 focus:ring-ink/15 outline-none"
+                  >
+                    <option value="auto">Automatic (Lagos time)</option>
+                    <option value="default">Default style all year</option>
+                    <option value="christmas">Christmas Theme 🎄</option>
+                    <option value="eid">Eid Theme 🌙</option>
+                    <option value="valentine">
+                      Valentine&apos;s Day Theme 💖
+                    </option>
+                    <option value="newyear">
+                      New Year Celebration Theme 🎆
+                    </option>
+                  </select>
+                </div>
+                {localActiveTheme === "auto" ? (
+                  <p className="text-sm">
+                    Christmas runs Dec 1–30, New Year Dec 31–Jan 7 and
+                    Valentine’s Feb 8–14. Eid dates follow the Umm al-Qura
+                    calendar and may differ locally. Select a theme to override
+                    the schedule.
+                  </p>
+                ) : (
+                  localActiveTheme !== "default" && (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="club-greeting-banner-text-optional--10"
+                        className="text-xs font-semibold text-ink/75"
+                      >
+                        Greeting Banner Text (Optional)
+                      </label>
+                      <input
+                        id="club-greeting-banner-text-optional--10"
+                        value={localFestiveGreeting}
+                        onChange={(e) =>
+                          setLocalFestiveGreeting(e.target.value)
+                        }
+                        className="w-full p-3 border border-rule rounded-lg bg-paper font-semibold text-sm focus:ring-4 focus:ring-ink/15 outline-none"
+                        placeholder="Custom greeting banner message..."
+                      />
+                    </div>
+                  )
+                )}
+                <button
+                  type="submit"
+                  disabled={!!loadingAction}
+                  className="w-full bg-rust text-white font-semibold p-3 rounded-lg border border-rule text-xs disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {loadingAction === "festive" ? (
+                    <CircleNotch className="animate-spin" size={20} />
+                  ) : (
+                    "Save Theme Settings"
+                  )}
+                </button>
+              </form>
+            </section>
+          </>
+        }
+      />
       <AnimatePresence>
         {isArchiveModalOpen && archiveForm && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-rich-charcoal/40 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-ink/40 backdrop-blur-sm">
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-xl bg-parchment rounded-[2rem] border-4 border-rich-charcoal shadow-[12px_12px_0px_#1A1A1A] max-h-[85vh] flex flex-col overflow-hidden"
+              className="w-full max-w-xl bg-paper rounded-lg border border-rule max-h-[85vh] flex flex-col overflow-hidden"
             >
               {/* Fixed Header */}
-              <div className="p-6 md:p-8 pb-4 border-b-2 border-dashed border-rich-charcoal/10 shrink-0">
-                <h3 className="text-2xl font-serif font-black text-rich-charcoal mb-2">
+              <div className="p-6 md:p-8 pb-4 border-b-2 border-dashed border-rule shrink-0">
+                <h3 className="text-2xl font-serif font-normal text-ink mb-2">
                   Archive Current Read
                 </h3>
-                <p className="text-xs font-bold text-rich-charcoal/40 uppercase tracking-widest">
+                <p className="text-xs font-semibold text-ink/75">
                   Review and edit details before archiving
                 </p>
               </div>
@@ -1668,10 +1566,14 @@ export default function AdminPage() {
               <div className="flex-1 overflow-y-auto p-6 md:p-8 pt-4 pb-4 custom-scrollbar">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                   <div className="flex flex-col gap-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-title-11"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Title
                     </label>
                     <input
+                      id="club-title-11"
                       value={archiveForm.title}
                       onChange={(e) =>
                         setArchiveForm({
@@ -1679,14 +1581,18 @@ export default function AdminPage() {
                           title: e.target.value,
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                      className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                     />
                   </div>
                   <div className="flex flex-col gap-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-author-12"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Author
                     </label>
                     <input
+                      id="club-author-12"
                       value={archiveForm.author}
                       onChange={(e) =>
                         setArchiveForm({
@@ -1694,14 +1600,18 @@ export default function AdminPage() {
                           author: e.target.value,
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                      className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                     />
                   </div>
                   <div className="flex flex-col gap-2 sm:col-span-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-cover-url-13"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Cover URL
                     </label>
                     <input
+                      id="club-cover-url-13"
                       value={archiveForm.cover}
                       onChange={(e) =>
                         setArchiveForm({
@@ -1709,14 +1619,18 @@ export default function AdminPage() {
                           cover: e.target.value,
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white text-xs"
+                      className="p-3 border border-rule rounded-lg bg-white text-xs"
                     />
                   </div>
                   <div className="flex flex-col gap-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-month-date-read--14"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Month (Date Read)
                     </label>
                     <input
+                      id="club-month-date-read--14"
                       value={archiveForm.dateRead}
                       onChange={(e) =>
                         setArchiveForm({
@@ -1724,14 +1638,18 @@ export default function AdminPage() {
                           dateRead: e.target.value,
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                      className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                     />
                   </div>
                   <div className="flex flex-col gap-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-rating-15"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Rating
                     </label>
                     <input
+                      id="club-rating-15"
                       type="number"
                       step="0.1"
                       value={archiveForm.rating}
@@ -1741,14 +1659,18 @@ export default function AdminPage() {
                           rating: parseFloat(e.target.value),
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+                      className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
                     />
                   </div>
                   <div className="flex flex-col gap-2 sm:col-span-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-rich-charcoal/40">
+                    <label
+                      htmlFor="club-summary-16"
+                      className="text-xs font-semibold text-ink/75"
+                    >
                       Summary
                     </label>
                     <textarea
+                      id="club-summary-16"
                       value={archiveForm.summary}
                       onChange={(e) =>
                         setArchiveForm({
@@ -1756,14 +1678,14 @@ export default function AdminPage() {
                           summary: e.target.value,
                         })
                       }
-                      className="p-3 border-2 border-rich-charcoal rounded-xl bg-white h-24 text-sm resize-none"
+                      className="p-3 border border-rule rounded-lg bg-white h-24 text-sm resize-none"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Fixed Footer */}
-              <div className="p-6 md:p-8 pt-4 border-t-2 border-dashed border-rich-charcoal/10 shrink-0">
+              <div className="p-6 md:p-8 pt-4 border-t-2 border-dashed border-rule shrink-0">
                 <div className="grid grid-cols-2 gap-4">
                   <button
                     type="button"
@@ -1771,7 +1693,7 @@ export default function AdminPage() {
                       setIsArchiveModalOpen(false);
                       setArchiveForm(null);
                     }}
-                    className="py-3 bg-white text-rich-charcoal font-black rounded-xl border-2 border-rich-charcoal hover:bg-parchment transition-all"
+                    className="py-3 bg-white text-ink font-semibold rounded-lg border border-rule hover:bg-paper transition-all"
                   >
                     Cancel
                   </button>
@@ -1779,7 +1701,7 @@ export default function AdminPage() {
                     type="button"
                     onClick={handleConfirmArchive}
                     disabled={loadingAction === "archiving"}
-                    className="py-3 bg-forest-green text-white font-black rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] hover:shadow-none hover:translate-y-[4px] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="py-3 bg-ink text-white font-semibold rounded-lg border border-rule transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {loadingAction === "archiving" ? (
                       <CircleNotch className="animate-spin" size={20} />
@@ -1794,22 +1716,22 @@ export default function AdminPage() {
         )}
 
         {deleteConfirmData && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-rich-charcoal/40 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-ink/40 backdrop-blur-sm">
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-sm bg-parchment p-8 rounded-[2rem] border-4 border-rich-charcoal shadow-[12px_12px_0px_#1A1A1A] text-center"
+              className="w-full max-w-sm bg-paper p-8 rounded-lg border border-rule text-center"
             >
-              <div className="w-16 h-16 bg-watermelon-pink/10 text-watermelon-pink rounded-2xl border-2 border-watermelon-pink flex items-center justify-center mx-auto mb-6">
+              <div className="w-16 h-16 bg-rust/10 text-rust rounded-lg border border-rust flex items-center justify-center mx-auto mb-6">
                 <Trash size={32} weight="fill" />
               </div>
-              <h3 className="text-xl font-serif font-black text-rich-charcoal mb-2">
+              <h3 className="text-xl font-serif font-normal text-ink mb-2">
                 Confirm Deletion
               </h3>
-              <p className="text-sm font-medium text-rich-charcoal/60 mb-8 leading-relaxed">
+              <p className="text-sm font-medium text-ink/60 mb-8 leading-relaxed">
                 Are you sure you want to remove{" "}
-                <span className="font-bold text-rich-charcoal">
+                <span className="font-semibold text-ink">
                   {deleteConfirmData.email}
                 </span>{" "}
                 from the join requests?
@@ -1817,7 +1739,7 @@ export default function AdminPage() {
               <div className="grid grid-cols-2 gap-4">
                 <button
                   onClick={() => setDeleteConfirmData(null)}
-                  className="py-3 bg-white text-rich-charcoal font-black rounded-xl border-2 border-rich-charcoal hover:bg-parchment transition-all"
+                  className="py-3 bg-white text-ink font-semibold rounded-lg border border-rule hover:bg-paper transition-all"
                 >
                   Cancel
                 </button>
@@ -1829,7 +1751,7 @@ export default function AdminPage() {
                     )
                   }
                   disabled={!!loadingAction}
-                  className="py-3 bg-watermelon-pink text-white font-black rounded-xl border-2 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] hover:shadow-none hover:translate-y-[4px] transition-all disabled:opacity-50"
+                  className="py-3 bg-rust text-white font-semibold rounded-lg border border-rule transition-all disabled:opacity-50"
                 >
                   {loadingAction?.startsWith("delete-") ? (
                     <CircleNotch className="animate-spin mx-auto" size={20} />
@@ -1880,7 +1802,7 @@ function ReorderableBookItem({
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDragEnd}
-      className="group relative bg-parchment p-4 md:p-6 rounded-2xl border-4 border-rich-charcoal shadow-[4px_4px_0px_#1A1A1A] transition-all select-none"
+      className="group relative bg-paper p-4 md:p-6 rounded-lg border border-rule transition-all select-none"
       style={{ position: "relative" }}
     >
       {isEditing && editBookForm ? (
@@ -1892,7 +1814,7 @@ function ReorderableBookItem({
               onChange={(e) =>
                 setEditBookForm({ ...editBookForm, title: e.target.value })
               }
-              className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+              className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
             />
             <input
               placeholder="Author"
@@ -1900,7 +1822,7 @@ function ReorderableBookItem({
               onChange={(e) =>
                 setEditBookForm({ ...editBookForm, author: e.target.value })
               }
-              className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+              className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
             />
             <input
               placeholder="Cover URL"
@@ -1908,7 +1830,7 @@ function ReorderableBookItem({
               onChange={(e) =>
                 setEditBookForm({ ...editBookForm, cover: e.target.value })
               }
-              className="md:col-span-2 p-3 border-2 border-rich-charcoal rounded-xl bg-white text-xs"
+              className="md:col-span-2 p-3 border border-rule rounded-lg bg-white text-xs"
             />
             <input
               placeholder="Month"
@@ -1916,7 +1838,7 @@ function ReorderableBookItem({
               onChange={(e) =>
                 setEditBookForm({ ...editBookForm, dateRead: e.target.value })
               }
-              className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+              className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
             />
             <input
               type="number"
@@ -1928,7 +1850,7 @@ function ReorderableBookItem({
                   rating: parseFloat(e.target.value),
                 })
               }
-              className="p-3 border-2 border-rich-charcoal rounded-xl bg-white font-bold text-sm"
+              className="p-3 border border-rule rounded-lg bg-white font-semibold text-sm"
             />
             <textarea
               placeholder="Summary"
@@ -1936,14 +1858,14 @@ function ReorderableBookItem({
               onChange={(e) =>
                 setEditBookForm({ ...editBookForm, summary: e.target.value })
               }
-              className="md:col-span-2 p-3 border-2 border-rich-charcoal rounded-xl bg-white h-24 text-sm resize-none"
+              className="md:col-span-2 p-3 border border-rule rounded-lg bg-white h-24 text-sm resize-none"
             />
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="submit"
               disabled={loadingAction === `update-past-${book.id}`}
-              className="flex-1 bg-forest-green text-white font-black p-3 rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] text-xs uppercase flex items-center justify-center gap-2"
+              className="flex-1 bg-ink text-white font-semibold p-3 rounded-lg border border-rule text-xs flex items-center justify-center gap-2"
             >
               {loadingAction === `update-past-${book.id}` ? (
                 <CircleNotch className="animate-spin" />
@@ -1955,7 +1877,7 @@ function ReorderableBookItem({
             <button
               type="button"
               onClick={onCancelEdit}
-              className="flex-1 bg-white text-rich-charcoal font-black p-3 rounded-xl border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] text-xs uppercase"
+              className="flex-1 bg-white text-ink font-semibold p-3 rounded-lg border border-rule text-xs"
             >
               Cancel
             </button>
@@ -1966,7 +1888,7 @@ function ReorderableBookItem({
           {/* Drag Handle */}
           <div
             onPointerDown={(e) => controls.start(e)}
-            className="cursor-grab active:cursor-grabbing p-2 hover:bg-rich-charcoal/5 rounded-lg border-2 border-transparent hover:border-rich-charcoal/10 transition-all text-rich-charcoal/40 hover:text-rich-charcoal shrink-0 mt-1 sm:mt-0"
+            className="cursor-grab active:cursor-grabbing p-2 hover:bg-ink/5 rounded-lg border border-transparent hover:border-rule transition-all text-ink/75 hover:text-ink shrink-0 mt-1 sm:mt-0"
             style={{ touchAction: "none" }}
             title="Drag to reorder"
           >
@@ -1974,7 +1896,7 @@ function ReorderableBookItem({
           </div>
 
           <div className="flex-1 min-w-0 flex flex-col sm:flex-row gap-4 md:gap-6 items-start">
-            <div className="w-20 sm:w-16 h-28 sm:h-24 shrink-0 bg-white rounded-lg border-2 border-rich-charcoal overflow-hidden shadow-[2px_2px_0px_#1A1A1A] self-start">
+            <div className="w-20 sm:w-16 h-28 sm:h-24 shrink-0 bg-white rounded-lg border border-rule overflow-hidden self-start">
               <img
                 src={book.cover}
                 alt=""
@@ -1984,24 +1906,26 @@ function ReorderableBookItem({
             <div className="flex-1 min-w-0 w-full">
               <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
                 <div className="min-w-0">
-                  <h3 className="font-serif font-black text-lg text-rich-charcoal break-words whitespace-normal">
+                  <h3 className="font-serif font-normal text-lg text-ink break-words whitespace-normal">
                     {book.title}
                   </h3>
-                  <p className="text-xs font-bold text-rich-charcoal/40 uppercase tracking-widest">
+                  <p className="text-xs font-semibold text-ink/75">
                     {book.author}
                   </p>
                 </div>
                 <div className="flex gap-2 w-full sm:w-auto">
                   <button
+                    aria-label={"Edit " + book.title}
                     onClick={() => onStartEdit(book)}
-                    className="flex-1 sm:flex-none p-2 bg-white text-rich-charcoal rounded-lg border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-[2px] hover:shadow-none transition-all flex items-center justify-center"
+                    className="flex-1 sm:flex-none p-2 bg-white text-ink rounded-lg border border-rule transition-all flex items-center justify-center"
                   >
                     <PencilLine size={18} weight="bold" />
                   </button>
                   <button
+                    aria-label={"Delete " + book.title}
                     onClick={() => onDeletePastBook(book.id)}
                     disabled={loadingAction === `delete-past-${book.id}`}
-                    className="flex-1 sm:flex-none p-2 bg-watermelon-pink text-white rounded-lg border-2 border-rich-charcoal shadow-[2px_2px_0px_#1A1A1A] hover:translate-y-[2px] hover:shadow-none transition-all disabled:opacity-50 flex items-center justify-center"
+                    className="flex-1 sm:flex-none p-2 bg-rust text-white rounded-lg border border-rule transition-all disabled:opacity-50 flex items-center justify-center"
                   >
                     {loadingAction === `delete-past-${book.id}` ? (
                       <CircleNotch className="animate-spin" size={18} />
@@ -2012,17 +1936,17 @@ function ReorderableBookItem({
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2 md:gap-4">
-                <span className="inline-flex items-center gap-1 text-[9px] md:text-[10px] font-black text-vibrant-lilac uppercase bg-vibrant-lilac/10 px-2 py-0.5 rounded-full border border-vibrant-lilac/20">
+                <span className="inline-flex items-center gap-1 text-xs md:text-xs font-semibold text-rust bg-ink/10 px-2 py-0.5 rounded-full border border-rule">
                   <Calendar size={12} weight="bold" /> {book.dateRead}
                 </span>
-                <span className="text-[9px] md:text-[10px] font-black text-watermelon-pink uppercase bg-watermelon-pink/10 px-2 py-0.5 rounded-full border border-watermelon-pink/20">
+                <span className="text-xs md:text-xs font-semibold text-rust bg-rust/10 px-2 py-0.5 rounded-full border border-rust/20">
                   ★{" "}
                   {book.rating !== undefined && !isNaN(book.rating)
                     ? book.rating
                     : "N/A"}
                 </span>
               </div>
-              <p className="mt-3 text-xs text-rich-charcoal/60 line-clamp-2 md:line-clamp-3 italic font-medium leading-relaxed">
+              <p className="mt-3 text-xs text-ink/60 line-clamp-2 md:line-clamp-3 italic font-medium leading-relaxed">
                 {book.summary}
               </p>
             </div>
