@@ -1,87 +1,85 @@
 "use client";
+import { SectionHeading } from "@/components/ReadingMotion";
 
 import { useEffect, useState } from "react";
-import { motion } from "motion/react";
+import { nextMeeting } from "@/lib/meeting";
 import { useBookStore } from "@/lib/store";
 
-const getTimeUntilNextMeeting = (customDate?: string) => {
-  const now = new Date();
-  let nextMeeting: Date;
-
-  if (customDate) {
-    nextMeeting = new Date(customDate);
-  } else {
-    const year = now.getFullYear();
-    const month = now.getMonth();
-
-    const getLastSaturdayOfMonth = (y: number, m: number) => {
-      const lastDayOfMonth = new Date(y, m + 1, 0);
-      const dayOfWeek = lastDayOfMonth.getDay();
-      const lastSaturday = new Date(lastDayOfMonth);
-      lastSaturday.setDate(lastDayOfMonth.getDate() - ((dayOfWeek + 1) % 7));
-      lastSaturday.setHours(14, 0, 0, 0);
-      return lastSaturday;
-    };
-
-    nextMeeting = getLastSaturdayOfMonth(year, month);
-    if (now > nextMeeting) {
-      nextMeeting = getLastSaturdayOfMonth(year, month + 1);
-    }
-  }
-
-  const difference = nextMeeting.getTime() - now.getTime();
-  if (difference <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0 };
-
-  return {
-    days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-    hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-    minutes: Math.floor((difference / 1000 / 60) % 60),
-    seconds: Math.floor((difference / 1000) % 60),
-  };
-};
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
 
 export function Countdown() {
-  const { meetingDate } = useBookStore();
-  const [timeLeft, setTimeLeft] = useState({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0,
-  });
+  const { meetingDate, loading } = useBookStore();
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    // Schedule calculation asynchronously to avoid triggering a synchronous cascading render on mount
-    const initialDelay = setTimeout(() => {
-      setTimeLeft(getTimeUntilNextMeeting(meetingDate));
-    }, 0);
-
-    const timer = setInterval(() => {
-      setTimeLeft(getTimeUntilNextMeeting(meetingDate));
-    }, 1000);
-
+    const tick = () => setNow(Date.now());
+    const initial = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
     return () => {
-      clearTimeout(initialDelay);
-      clearInterval(timer);
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
     };
-  }, [meetingDate]);
+  }, []);
+
+  const target = loading || now === null ? null : nextMeeting(meetingDate, now);
+  const seconds = target && now ? Math.ceil((target - now) / 1000) : 0;
+  const remaining = {
+    days: Math.floor(seconds / 86400),
+    hours: Math.floor(seconds / 3600) % 24,
+    minutes: Math.floor(seconds / 60) % 60,
+    seconds: seconds % 60,
+  };
 
   return (
-    <div className="flex flex-row gap-2 md:gap-4 lg:gap-8 justify-center items-center mt-4">
-      {Object.entries(timeLeft).map(([label, value]) => (
-        <motion.div
-          key={label}
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="flex flex-col items-center min-w-[55px] md:min-w-[80px] lg:min-w-[100px]"
-        >
-          <div className="w-12 h-12 md:w-20 md:h-20 lg:w-24 lg:h-24 bg-watermelon-pink text-rich-charcoal flex items-center justify-center text-lg md:text-3xl lg:text-4xl font-black rounded-xl md:rounded-2xl border-[3px] md:border-4 border-rich-charcoal shadow-[3px_3px_0px_#1A1A1A] md:shadow-[4px_4px_0px_#1A1A1A]">
-            {value.toString().padStart(2, "0")}
-          </div>
-          <span className="mt-2 md:mt-3 text-[7px] md:text-[10px] lg:text-xs font-black uppercase tracking-[0.15em] md:tracking-[0.2em] text-rich-charcoal/40">
-            {label}
-          </span>
-        </motion.div>
-      ))}
-    </div>
+    <>
+      <div className="max-[801px]:text-center">
+        <SectionHeading className="font-serif font-normal tracking-[-0.055em] leading-[1.14] text-[clamp(24px,2.5vw,36px)]">
+          Next discussion
+        </SectionHeading>
+        {target && (
+          <time
+            className="mt-1.5 block text-[14px]"
+            dateTime={new Date(target).toISOString()}
+          >
+            {dateFormat.format(target)} WAT
+          </time>
+        )}
+      </div>
+      {target ? (
+        <div className="ml-auto flex items-center max-[801px]:m-0 max-[801px]:w-full max-[801px]:justify-center">
+          {Object.entries(remaining).map(([label, value]) => (
+            <span
+              className="w-[clamp(95px,10vw,150px)] border-l border-white/20 text-center text-[10px] font-bold tracking-[0.17em] uppercase max-[921px]:w-[82px] max-[801px]:w-1/4 max-[801px]:text-[8px] max-[801px]:first:border-0"
+              key={label}
+            >
+              <b className="mb-[5px] block overflow-hidden font-serif text-[34px] leading-[normal] font-normal tracking-normal text-highlight tabular-nums max-[801px]:text-[26px]">
+                <span
+                  key={value}
+                  className="block motion-safe:animate-[club-roll_240ms_ease-out]"
+                >
+                  {String(value).padStart(2, "0")}
+                </span>
+              </b>
+              {label}
+            </span>
+          ))}
+        </div>
+      ) : !loading && now !== null ? (
+        <p className="ml-auto font-serif text-[20px] leading-[normal] text-highlight italic max-[801px]:m-0 max-[801px]:w-full max-[801px]:text-center">
+          Date to be announced
+        </p>
+      ) : null}
+    </>
   );
 }
