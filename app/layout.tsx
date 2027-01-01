@@ -20,18 +20,21 @@ export const viewport: Viewport = {
   themeColor: "#1A1A1A",
 };
 
+const siteTitle = "Is This A Bookclub? | Nigerian Book Club for Fiction Lovers";
+const siteDescription =
+  "Join a Nigerian book club for handpicked reads and monthly discussions. Discover African writers, revisit modern classics and meet readers who share your curiosity.";
+
 export const metadata: Metadata = {
   title: {
-    default: "Is This A Bookclub? | Premium Nigerian Book Club",
+    default: siteTitle,
     template: "%s | Is This A Bookclub?",
   },
-  description:
-    "Experience premium Nigerian literature with 'Is This A Bookclub?'. Join a curated community of readers, explore modern classics, and engage in thoughtful discussions.",
+  description: siteDescription,
   metadataBase: new URL("https://isthisabookclub.com"),
   keywords: [
     "Nigerian literature",
     "book club Nigeria",
-    "premium reading experience",
+    "modern classics",
     "African writers",
     "book community",
   ],
@@ -43,8 +46,8 @@ export const metadata: Metadata = {
     locale: "en_NG",
     url: "https://isthisabookclub.com",
     siteName: "Is This A Bookclub?",
-    title: "Is This A Bookclub? | Premium Nigerian Book Club",
-    description: "Curated Nigerian literature and premium reading experiences.",
+    title: siteTitle,
+    description: siteDescription,
     images: [
       {
         url: "/logo.png",
@@ -56,8 +59,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Is This A Bookclub? | Premium Nigerian Book Club",
-    description: "Curated Nigerian literature and premium reading experiences.",
+    title: siteTitle,
+    description: siteDescription,
     images: ["/logo.png"],
     creator: "@isthisabookclub",
   },
