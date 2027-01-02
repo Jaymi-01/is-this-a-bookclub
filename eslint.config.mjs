@@ -14,7 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
   ]),
   {
+    files: ["security/**/*.cjs"],
     rules: {
+      "@typescript-eslint/no-require-imports": "off",
       "@next/next/no-img-element": "off",
     },
   },
