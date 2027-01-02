@@ -84,7 +84,7 @@ export function ClubHeader() {
       >
         <a className="justify-self-start" href="#top" onClick={close}>
           <Image
-            className="size-12 shrink-0 rounded-full object-contain max-[801px]:size-9"
+            className="size-12 shrink-0 rounded-full border border-rule bg-panel object-contain p-0.5 max-[801px]:size-9"
             src="/logo.png"
             alt="Is This A Bookclub? Home"
             width={48}
