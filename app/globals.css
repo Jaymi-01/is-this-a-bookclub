@@ -4,6 +4,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+body { cursor: url("/bookmark-cursor.svg") 7 3, auto; }
+:where(a, button, [role="button"], summary, label, select, [tabindex]):not([tabindex="-1"]) {
+  cursor: url("/bookmark-cursor.svg") 7 3, pointer;
+}
+input, textarea, [contenteditable="true"] { cursor: text; }
+@media (pointer: coarse) {
+  body, :where(a, button, [role="button"], summary, label, select) { cursor: auto; }
+}
+
 @keyframes club-rise {
   from { opacity: 0; transform: translateY(10px); }
 }
