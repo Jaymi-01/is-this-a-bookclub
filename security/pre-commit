@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+hooks=$(dirname "$0")
+node "$hooks/scan.cjs" --before-format
+node "$hooks/format.cjs"
+exec node "$hooks/scan.cjs"
