@@ -12,7 +12,8 @@ export function Archive() {
   const { pastBooks } = useBookStore();
   const [{ start, direction }, setPage] = useState({ start: 0, direction: 1 });
   const reduced = useReducedMotion();
-  const lastStart = Math.max(0, pastBooks.length - visibleBooks);
+  const lastPage = Math.ceil(pastBooks.length / visibleBooks) - 1;
+  const lastStart = lastPage * visibleBooks;
   const offset = Math.min(start, lastStart);
   return (
     <section
@@ -34,7 +35,15 @@ export function Archive() {
                 key={d}
                 aria-label={d === 1 ? "Next books" : "Previous books"}
                 disabled={d === 1 ? offset === lastStart : offset === 0}
-                onClick={() => setPage({ start: offset + d, direction: d })}
+                onClick={() =>
+                  setPage({
+                    start: Math.max(
+                      0,
+                      Math.min(lastStart, offset + d * visibleBooks),
+                    ),
+                    direction: d,
+                  })
+                }
               >
                 {d === 1 ? <ArrowRight /> : <ArrowLeft />}
               </button>
@@ -47,14 +56,11 @@ export function Archive() {
           <motion.div
             key={offset}
             custom={direction}
-            variants={{
-              enter: (d: number) => ({ x: d * 56, opacity: 0 }),
-              exit: (d: number) => ({ x: -d * 56, opacity: 0 }),
-            }}
+            variants={{ enter: { opacity: 0 }, exit: { opacity: 0 } }}
             initial={reduced ? false : "enter"}
-            animate={{ x: 0, opacity: 1 }}
+            animate={{ opacity: 1 }}
             exit={reduced ? undefined : "exit"}
-            transition={{ duration: reduced ? 0 : 0.3, ease: "easeOut" }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: "easeOut" }}
             className="col-start-1 row-start-1 grid grid-cols-4 gap-x-[5%] gap-y-9 max-[801px]:grid-cols-2 max-[801px]:gap-x-[8%]"
           >
             {pastBooks.slice(offset, offset + visibleBooks).map((b) => (
