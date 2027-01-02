@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+while read -r local_ref head remote_ref base; do
+  case "$remote_ref" in
+    refs/heads/master)
+      if ! git merge-base --is-ancestor "$base" "$head"; then
+        echo "Blocked deletion or non-fast-forward update of master" >&2
+        exit 1
+      fi ;;
+  esac
+  case "$head" in
+    0000000000000000000000000000000000000000) continue ;;
+  esac
+  node "$(dirname "$0")/scan.cjs" "$base" "$head"
+done
